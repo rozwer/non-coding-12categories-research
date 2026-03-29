@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="ja" class="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>記事作成・ブログ執筆 デモ</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700;900&family=Source+Serif+4:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
+<script>
+tailwind.config={darkMode:'class',theme:{extend:{
+  fontFamily:{display:['Playfair Display','serif'],body:['Source Serif 4','serif']},
+  colors:{
+    cream:{50:'#fdfaf3',100:'#faf7f0',200:'#f0e9d8'},
+    editorial:{red:'#c41e3a',dark:'#1a1a1a',mid:'#4a4a4a'}
+  }
+}}}
+</script>
+<style>
+body{font-family:'Source Serif 4',serif;background:#faf7f0;color:#1a1a1a}
+.font-display{font-family:'Playfair Display',serif}
+
+.editorial-card{
+  background:#fff;
+  border:1px solid rgba(26,26,26,0.08);
+  border-radius:8px;
+  box-shadow:0 1px 3px rgba(0,0,0,0.04);
+  transition:all 0.3s ease;
+}
+.editorial-card:hover{box-shadow:0 4px 16px rgba(0,0,0,0.08);border-color:rgba(196,30,58,0.15)}
+
+.divider-red{height:2px;background:linear-gradient(90deg,#c41e3a,transparent)}
+
+.red-accent{color:#c41e3a}
+
+.masthead-rule{background:linear-gradient(to right,#c41e3a,#1a1a1a,#1a1a1a,#c41e3a);height:3px}
+
+@keyframes fadeUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+.fade-up{opacity:0;animation:fadeUp 0.5s ease-out forwards}
+.fade-up-1{animation-delay:0.1s}.fade-up-2{animation-delay:0.2s}.fade-up-3{animation-delay:0.3s}.fade-up-4{animation-delay:0.4s}
+
+.data-table{border-collapse:collapse;width:100%;font-size:13px}
+.data-table th{
+  text-align:left;padding:10px 14px;font-weight:600;font-size:11px;
+  text-transform:uppercase;letter-spacing:0.06em;
+  color:#999;border-bottom:2px solid #c41e3a;
+  font-family:'Source Serif 4',serif;
+}
+.data-table td{padding:10px 14px;border-bottom:1px solid rgba(0,0,0,0.05);vertical-align:middle}
+.data-table tr:hover td{background:rgba(196,30,58,0.02)}
+
+.badge{display:inline-flex;align-items:center;padding:2px 10px;border-radius:4px;font-size:11px;font-weight:500}
+.badge-published{background:rgba(34,197,94,0.1);color:#16a34a;border:1px solid rgba(34,197,94,0.2)}
+.badge-draft{background:rgba(234,179,8,0.1);color:#ca8a04;border:1px solid rgba(234,179,8,0.2)}
+.badge-review{background:rgba(59,130,246,0.1);color:#2563eb;border:1px solid rgba(59,130,246,0.2)}
+
+.pulse-dot{width:8px;height:8px;border-radius:50%;animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.3}}
+
+select.ed-select{
+  background:#fff;border:1px solid rgba(0,0,0,0.12);
+  color:#1a1a1a;border-radius:6px;padding:4px 8px;font-size:12px;
+  font-family:'Source Serif 4',serif;
+}
+</style>
+</head>
+<body class="min-h-screen">
+
+<header class="sticky top-0 z-50 backdrop-blur-xl" style="background:rgba(250,247,240,0.95)">
+  <div class="masthead-rule"></div>
+  <div class="max-w-6xl mx-auto px-6 py-5 flex items-center justify-between">
+    <div class="flex items-center gap-4">
+      <div class="w-12 h-12 rounded-lg flex items-center justify-center font-display text-2xl font-bold" style="color:#c41e3a;border:2px solid #c41e3a">01</div>
+      <div>
+        <h1 class="text-xl font-display font-bold tracking-wide" style="color:#1a1a1a">記事作成・ブログ執筆</h1>
+        <p class="text-xs tracking-widest uppercase mt-0.5" style="color:#999">Article Creation &amp; Blog Writing</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-4">
+      <div id="dbStatus" class="flex items-center gap-2 text-xs" style="color:#999">
+        <div class="pulse-dot" style="background:#ca8a04"></div>
+        <span>DB読み込み中...</span>
+      </div>
+      <span class="text-xs px-4 py-1.5 rounded-sm tracking-wider" style="color:#c41e3a;border:1px solid rgba(196,30,58,0.3);background:rgba(196,30,58,0.04)">articles.db</span>
+    </div>
+  </div>
+  <div style="max-width:72rem;margin:0 auto;padding:0 1.5rem">
+    <nav id="catNav" style="display:flex;gap:4px;justify-content:flex-end;padding:4px 0"></nav>
+  </div>
+  <script>
+  (function(){
+    var current=1;
+    var names=['01_記事作成','02_メール管理','03_データ分析','04_リサーチ','05_プロジェクト管理','06_ファイル整理','07_経費集計','08_請求書突合','09_プレゼン資料','10_議事録作成','11_翻訳','12_レポート生成'];
+    var nav=document.getElementById('catNav');
+    for(var i=0;i<12;i++){
+      var n=i+1;var num=n<10?'0'+n:String(n);
+      var a=document.createElement('a');
+      a.href='../'+names[i]+'/index.html';
+      a.textContent=num;
+      a.title=names[i];
+      a.style.cssText='display:inline-flex;align-items:center;justify-content:center;width:24px;height:20px;font-size:10px;font-weight:600;border-radius:3px;text-decoration:none;transition:all 0.2s;font-family:"Source Serif 4",serif;';
+      if(n===current){
+        a.style.cssText+='background:#c41e3a;color:#fff;';
+      } else {
+        a.style.cssText+='color:#999;border:1px solid rgba(0,0,0,0.1);';
+        a.onmouseover=function(){this.style.background='rgba(196,30,58,0.1)';this.style.color='#c41e3a';this.style.borderColor='rgba(196,30,58,0.3)';};
+        a.onmouseout=function(){this.style.background='';this.style.color='#999';this.style.borderColor='rgba(0,0,0,0.1)';};
+      }
+      nav.appendChild(a);
+    }
+  })();
+  </script>
+</header>
+
+<main class="max-w-6xl mx-auto px-6 py-10 space-y-12">
+
+  <!-- KPI -->
+  <section class="grid grid-cols-1 sm:grid-cols-4 gap-6">
+    <div class="editorial-card rounded-xl p-6 text-center fade-up fade-up-1">
+      <div class="text-4xl font-display font-bold red-accent mb-1" id="kpiTotal">—</div>
+      <div class="divider-red my-3"></div>
+      <div class="text-sm tracking-wide" style="color:#999">総記事数</div>
+    </div>
+    <div class="editorial-card rounded-xl p-6 text-center fade-up fade-up-2">
+      <div class="text-4xl font-display font-bold mb-1" id="kpiPublished" style="color:#16a34a">—</div>
+      <div class="divider-red my-3"></div>
+      <div class="text-sm tracking-wide" style="color:#999">公開済み</div>
+    </div>
+    <div class="editorial-card rounded-xl p-6 text-center fade-up fade-up-3">
+      <div class="text-4xl font-display font-bold mb-1" id="kpiDraft" style="color:#ca8a04">—</div>
+      <div class="divider-red my-3"></div>
+      <div class="text-sm tracking-wide" style="color:#999">下書き</div>
+    </div>
+    <div class="editorial-card rounded-xl p-6 text-center fade-up fade-up-4">
+      <div class="text-3xl font-display font-bold mb-1" id="kpiAvgWords" style="color:#1a1a1a">—</div>
+      <div class="divider-red my-3"></div>
+      <div class="text-sm tracking-wide" style="color:#999">平均文字数</div>
+    </div>
+  </section>
+
+  <!-- Terminal -->
+  <section class="fade-up fade-up-3">
+    <div class="flex items-center gap-3 mb-5">
+      <div class="w-8 h-px" style="background:#c41e3a"></div>
+      <h2 class="text-2xl font-display font-semibold tracking-wide">Terminal</h2>
+      <span class="text-xs px-3 py-1 rounded" style="color:#999;border:1px solid rgba(0,0,0,0.1)">ttyd — live shell</span>
+    </div>
+    <div class="editorial-card rounded-xl overflow-hidden" style="height:350px">
+      <iframe src="http://localhost:7701" style="width:100%;height:100%;border:none;background:#000"></iframe>
+    </div>
+    <p class="text-xs mt-2" style="color:#bbb">
+      このターミナルは実際のシェルです。sqlite3 demos/01_記事作成/articles.db でDBを操作できます。
+    </p>
+  </section>
+
+  <!-- Article Table -->
+  <section class="fade-up fade-up-4">
+    <div class="flex items-center justify-between mb-5">
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-px" style="background:#c41e3a"></div>
+        <h2 class="text-2xl font-display font-semibold tracking-wide">記事一覧</h2>
+      </div>
+      <div class="flex items-center gap-3">
+        <select id="filterStatus" onchange="renderArticles()" class="ed-select">
+          <option value="">全ステータス</option><option value="published">公開済み</option><option value="draft">下書き</option><option value="review">レビュー中</option>
+        </select>
+        <select id="filterTopic" onchange="renderArticles()" class="ed-select"><option value="">全トピック</option></select>
+      </div>
+    </div>
+    <div class="editorial-card rounded-xl overflow-hidden">
+      <div style="max-height:500px;overflow-y:auto">
+        <table class="data-table">
+          <thead><tr>
+            <th>タイトル</th><th>トピック</th><th>ステータス</th><th style="text-align:right">文字数</th><th>SEOスコア</th><th>作成日</th>
+          </tr></thead>
+          <tbody id="articleBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Job Log -->
+  <section class="fade-up fade-up-4">
+    <div class="flex items-center gap-3 mb-5">
+      <div class="w-8 h-px" style="background:#c41e3a"></div>
+      <h2 class="text-xl font-display font-semibold tracking-wide">操作ログ</h2>
+    </div>
+    <div class="editorial-card rounded-xl overflow-hidden">
+      <div style="max-height:200px;overflow-y:auto">
+        <table class="data-table">
+          <thead><tr><th style="width:160px">日時</th><th style="width:80px">種別</th><th style="width:80px">状態</th><th>詳細</th></tr></thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer style="border-top:2px solid #c41e3a" class="mt-12">
+  <div class="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between text-xs" style="color:#bbb">
+    <span>Powered by Claude Code + SQLite</span>
+    <span id="lastUpdated">—</span>
+  </div>
+</footer>
+
+<script>
+var db = null;
+
+function el(tag, attrs, children) {
+  var e = document.createElement(tag);
+  if (attrs) Object.keys(attrs).forEach(function(k) {
+    if (k === 'class') e.className = attrs[k];
+    else if (k === 'style') e.setAttribute('style', attrs[k]);
+    else e.setAttribute(k, attrs[k]);
+  });
+  if (children) {
+    if (typeof children === 'string') e.textContent = children;
+    else if (Array.isArray(children)) children.forEach(function(c) { if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    else e.appendChild(children);
+  }
+  return e;
+}
+function clearEl(id) { var e = document.getElementById(id); while (e.firstChild) e.removeChild(e.firstChild); return e; }
+
+async function initDB() {
+  try {
+    var SQL = await initSqlJs({ locateFile: function(f) { return 'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/' + f; } });
+    var resp = await fetch('./articles.db');
+    if (!resp.ok) throw new Error('DB fetch failed: ' + resp.status);
+    var buf = await resp.arrayBuffer();
+    db = new SQL.Database(new Uint8Array(buf));
+    var st = document.getElementById('dbStatus');
+    st.textContent = '';
+    st.appendChild(el('div', {class:'pulse-dot', style:'background:#22c55e'}));
+    st.appendChild(el('span', null, 'DB接続済み'));
+    refreshAll();
+  } catch (e) {
+    var st = document.getElementById('dbStatus');
+    st.textContent = '';
+    st.appendChild(el('div', {class:'pulse-dot', style:'background:#ef4444'}));
+    st.appendChild(el('span', null, 'エラー: ' + e.message));
+  }
+}
+
+function query(sql, params) {
+  var stmt = db.prepare(sql);
+  if (params) stmt.bind(params);
+  var rows = [];
+  while (stmt.step()) rows.push(stmt.getAsObject());
+  stmt.free();
+  return rows;
+}
+
+function refreshAll() {
+  renderKPI(); renderArticles(); renderJobLog(); renderFilterOptions();
+  document.getElementById('lastUpdated').textContent = '最終更新: ' + new Date().toLocaleTimeString('ja-JP');
+}
+
+function renderKPI() {
+  var total = query("SELECT count(*) as c FROM articles")[0].c;
+  var published = query("SELECT count(*) as c FROM articles WHERE status = 'published'")[0].c;
+  var draft = query("SELECT count(*) as c FROM articles WHERE status = 'draft'")[0].c;
+  var avg = query("SELECT coalesce(round(avg(word_count)),0) as a FROM articles")[0].a;
+  document.getElementById('kpiTotal').textContent = total;
+  document.getElementById('kpiPublished').textContent = published;
+  document.getElementById('kpiDraft').textContent = draft;
+  document.getElementById('kpiAvgWords').textContent = avg.toLocaleString() + '字';
+}
+
+function renderArticles() {
+  var sf = document.getElementById('filterStatus').value;
+  var tf = document.getElementById('filterTopic').value;
+  var sql = "SELECT * FROM articles WHERE 1=1";
+  var params = [];
+  if (sf) { sql += " AND status = ?"; params.push(sf); }
+  if (tf) { sql += " AND topic = ?"; params.push(tf); }
+  sql += " ORDER BY created_at DESC";
+
+  var rows = query(sql, params.length ? params : undefined);
+  var tbody = clearEl('articleBody');
+
+  if (!rows.length) {
+    var td = el('td', {colspan:'6', style:'text-align:center;padding:32px;color:#bbb'}, '該当データなし');
+    tbody.appendChild(el('tr', null, td));
+    return;
+  }
+
+  rows.forEach(function(r) {
+    var badgeClass = r.status === 'published' ? 'badge-published' : r.status === 'draft' ? 'badge-draft' : 'badge-review';
+    var badgeLabel = r.status === 'published' ? '公開済み' : r.status === 'draft' ? '下書き' : 'レビュー中';
+
+    var seoEl;
+    if (r.seo_score != null) {
+      var color = r.seo_score >= 0.8 ? '#16a34a' : r.seo_score >= 0.6 ? '#ca8a04' : '#dc2626';
+      seoEl = el('span', {style:'font-size:12px;font-weight:500;color:' + color}, Math.round(r.seo_score * 100) + '%');
+    } else {
+      seoEl = el('span', {style:'color:#ccc'}, '\u2014');
+    }
+
+    tbody.appendChild(el('tr', null, [
+      el('td', {style:'font-weight:500;color:#1a1a1a;max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'}, r.title),
+      el('td', {style:'font-size:12px;color:#666'}, r.topic),
+      el('td', null, el('span', {class:'badge ' + badgeClass}, badgeLabel)),
+      el('td', {style:'text-align:right;font-size:12px'}, r.word_count.toLocaleString()),
+      el('td', null, seoEl),
+      el('td', {style:'font-size:12px;color:#999'}, (r.created_at || '').substring(0, 10)),
+    ]));
+  });
+}
+
+function renderFilterOptions() {
+  var topics = query("SELECT DISTINCT topic FROM articles ORDER BY topic");
+  var sel = document.getElementById('filterTopic');
+  var cur = sel.value;
+  while (sel.options.length > 1) sel.remove(1);
+  topics.forEach(function(r) {
+    var opt = document.createElement('option');
+    opt.value = r.topic; opt.textContent = r.topic;
+    sel.appendChild(opt);
+  });
+  sel.value = cur;
+}
+
+function renderJobLog() {
+  var rows = query("SELECT * FROM job_log ORDER BY id DESC LIMIT 20");
+  var types = { generate:'生成', seo_check:'SEO', lint:'チェック', publish:'公開' };
+  var colors = { completed:'#16a34a', running:'#ca8a04', failed:'#dc2626' };
+  var tbody = clearEl('logBody');
+  rows.forEach(function(r) {
+    tbody.appendChild(el('tr', null, [
+      el('td', {style:'font-size:12px;color:#999'}, r.created_at || '\u2014'),
+      el('td', {style:'font-size:12px;color:#666'}, types[r.job_type] || r.job_type),
+      el('td', {style:'font-size:12px;font-weight:500;color:' + (colors[r.status] || '#1a1a1a')}, r.status),
+      el('td', {style:'font-size:12px;color:#666'}, r.detail || ''),
+    ]));
+  });
+}
+
+document.addEventListener('DOMContentLoaded', initDB);
+</script>
+
+</body>
+</html>

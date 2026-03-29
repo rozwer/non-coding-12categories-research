@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="ja" class="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>データ分析・可視化 デモ</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Poiret+One&family=Cormorant+Garamond:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
+<script>
+tailwind.config={darkMode:'class',theme:{extend:{
+  fontFamily:{display:['Poiret One','cursive'],body:['Cormorant Garamond','serif']},
+  colors:{
+    deco:{navy:'#0d1b2a',deep:'#1b2838',gold:'#d4af37',lightgold:'#e8c872'}
+  }
+}}}
+</script>
+<style>
+body{font-family:'Cormorant Garamond',serif;background:#0d1b2a;color:#e8dcc8}
+.font-display{font-family:'Poiret One',cursive}
+
+.deco-card{
+  background:linear-gradient(135deg,rgba(212,175,55,0.03),rgba(13,27,42,0.95));
+  border:1px solid rgba(212,175,55,0.2);
+  border-radius:2px;
+  transition:all 0.3s ease;
+  position:relative;
+}
+.deco-card::before{
+  content:'';position:absolute;top:-1px;left:20px;right:20px;height:3px;
+  background:linear-gradient(90deg,transparent,#d4af37,transparent);
+}
+.deco-card:hover{border-color:rgba(212,175,55,0.5);box-shadow:0 0 30px rgba(212,175,55,0.08)}
+
+.divider-deco{
+  height:1px;
+  background:linear-gradient(90deg,transparent 0%,rgba(212,175,55,0.1) 15%,rgba(212,175,55,0.4) 50%,rgba(212,175,55,0.1) 85%,transparent 100%);
+}
+
+.gold-text{color:#d4af37}
+
+.gold-shimmer{
+  background:linear-gradient(90deg,#a68a2a,#e8c872,#a68a2a);
+  background-size:200% 100%;
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  animation:shimmer 3s ease-in-out infinite;
+}
+@keyframes shimmer{0%,100%{background-position:200% 0}50%{background-position:-200% 0}}
+
+.deco-diamond{
+  display:inline-block;width:8px;height:8px;background:#d4af37;
+  transform:rotate(45deg);margin:0 8px;
+}
+
+@keyframes fadeUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+.fade-up{opacity:0;animation:fadeUp 0.5s ease-out forwards}
+.fade-up-1{animation-delay:0.1s}.fade-up-2{animation-delay:0.2s}.fade-up-3{animation-delay:0.3s}.fade-up-4{animation-delay:0.4s}
+
+.data-table{border-collapse:collapse;width:100%;font-size:14px}
+.data-table th{
+  text-align:left;padding:12px 14px;font-weight:600;font-size:11px;
+  text-transform:uppercase;letter-spacing:0.12em;
+  color:#d4af37;border-bottom:2px solid rgba(212,175,55,0.3);
+  font-family:'Poiret One',cursive;
+}
+.data-table td{padding:12px 14px;border-bottom:1px solid rgba(212,175,55,0.08);vertical-align:middle}
+.data-table tr:hover td{background:rgba(212,175,55,0.03)}
+
+.badge{display:inline-flex;align-items:center;padding:2px 10px;border-radius:2px;font-size:12px;font-weight:500}
+.badge-analyzed{background:rgba(212,175,55,0.1);color:#d4af37;border:1px solid rgba(212,175,55,0.3)}
+.badge-pending{background:rgba(255,255,255,0.05);color:#888;border:1px solid rgba(255,255,255,0.15)}
+
+.pulse-dot{width:8px;height:8px;border-radius:50%;animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.3}}
+
+select.deco-select{
+  background:rgba(212,175,55,0.05);border:1px solid rgba(212,175,55,0.25);
+  color:#e8dcc8;border-radius:2px;padding:4px 8px;font-size:13px;
+  font-family:'Cormorant Garamond',serif;
+}
+select.deco-select option{background:#0d1b2a;color:#e8dcc8}
+</style>
+</head>
+<body class="min-h-screen">
+
+<div class="h-1 bg-gradient-to-r from-transparent via-yellow-600 to-transparent" style="background:linear-gradient(90deg,transparent,#d4af37,transparent)"></div>
+
+<header class="sticky top-0 z-50 backdrop-blur-xl" style="background:rgba(13,27,42,0.95);border-bottom:2px solid rgba(212,175,55,0.3)">
+  <div class="max-w-6xl mx-auto px-6 py-5 flex items-center justify-between">
+    <div class="flex items-center gap-4">
+      <div class="w-12 h-12 flex items-center justify-center font-display text-2xl font-bold" style="color:#d4af37;border:2px solid rgba(212,175,55,0.5);background:rgba(212,175,55,0.05);transform:rotate(45deg)">
+        <span style="transform:rotate(-45deg);display:block">03</span>
+      </div>
+      <div>
+        <h1 class="text-2xl font-display tracking-widest gold-text">データ分析・可視化</h1>
+        <p class="text-xs tracking-widest uppercase mt-0.5" style="color:rgba(212,175,55,0.4)">Data Analysis &amp; Visualization</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-4">
+      <div id="dbStatus" class="flex items-center gap-2 text-xs" style="color:rgba(212,175,55,0.5)">
+        <div class="pulse-dot" style="background:#eab308"></div>
+        <span>DB読み込み中...</span>
+      </div>
+      <span class="text-xs px-4 py-1.5 tracking-widest" style="color:#d4af37;border:1px solid rgba(212,175,55,0.3);background:rgba(212,175,55,0.05)">analytics.db</span>
+    </div>
+  </div>
+  <div style="max-width:72rem;margin:0 auto;padding:0 1.5rem">
+    <nav id="catNav" style="display:flex;gap:4px;justify-content:flex-end;padding:4px 0"></nav>
+  </div>
+  <script>
+  (function(){
+    var current=3;
+    var names=['01_記事作成','02_メール管理','03_データ分析','04_リサーチ','05_プロジェクト管理','06_ファイル整理','07_経費集計','08_請求書突合','09_プレゼン資料','10_議事録作成','11_翻訳','12_レポート生成'];
+    var nav=document.getElementById('catNav');
+    for(var i=0;i<12;i++){
+      var n=i+1;var num=n<10?'0'+n:String(n);
+      var a=document.createElement('a');
+      a.href='../'+names[i]+'/index.html';
+      a.textContent=num;
+      a.title=names[i];
+      a.style.cssText='display:inline-flex;align-items:center;justify-content:center;width:24px;height:20px;font-size:10px;font-weight:600;border-radius:2px;text-decoration:none;transition:all 0.2s;font-family:"Poiret One",cursive;';
+      if(n===current){
+        a.style.cssText+='background:rgba(212,175,55,0.9);color:#0d1b2a;';
+      } else {
+        a.style.cssText+='color:rgba(212,175,55,0.3);border:1px solid rgba(212,175,55,0.15);';
+        a.onmouseover=function(){this.style.background='rgba(212,175,55,0.1)';this.style.color='#d4af37';this.style.borderColor='rgba(212,175,55,0.5)';};
+        a.onmouseout=function(){this.style.background='';this.style.color='rgba(212,175,55,0.3)';this.style.borderColor='rgba(212,175,55,0.15)';};
+      }
+      nav.appendChild(a);
+    }
+  })();
+  </script>
+</header>
+
+<main class="max-w-6xl mx-auto px-6 py-10 space-y-12">
+
+  <!-- KPI -->
+  <section class="grid grid-cols-1 sm:grid-cols-4 gap-6">
+    <div class="deco-card p-6 text-center fade-up fade-up-1">
+      <div class="text-4xl font-display gold-shimmer mb-1" id="kpiDatasets">—</div>
+      <div class="divider-deco my-3"></div>
+      <div class="text-sm tracking-widest" style="color:rgba(212,175,55,0.5)">データセット数</div>
+    </div>
+    <div class="deco-card p-6 text-center fade-up fade-up-2">
+      <div class="text-4xl font-display mb-1" id="kpiAnalyses" style="color:#e8c872">—</div>
+      <div class="divider-deco my-3"></div>
+      <div class="text-sm tracking-widest" style="color:rgba(212,175,55,0.5)">分析実行数</div>
+    </div>
+    <div class="deco-card p-6 text-center fade-up fade-up-3">
+      <div class="text-3xl font-display mb-1" id="kpiRows" style="color:#d4af37">—</div>
+      <div class="divider-deco my-3"></div>
+      <div class="text-sm tracking-widest" style="color:rgba(212,175,55,0.5)">総レコード数</div>
+    </div>
+    <div class="deco-card p-6 text-center fade-up fade-up-4">
+      <div class="text-lg font-display mb-1" id="kpiLastUpdate" style="color:#e8dcc8">—</div>
+      <div class="divider-deco my-3"></div>
+      <div class="text-sm tracking-widest" style="color:rgba(212,175,55,0.5)">最終更新</div>
+    </div>
+  </section>
+
+  <!-- Terminal -->
+  <section class="fade-up fade-up-3">
+    <div class="flex items-center gap-3 mb-5">
+      <span class="deco-diamond"></span>
+      <h2 class="text-2xl font-display tracking-widest gold-text">Terminal</h2>
+      <span class="text-xs px-3 py-1" style="color:rgba(212,175,55,0.4);border:1px solid rgba(212,175,55,0.15)">ttyd — live shell</span>
+    </div>
+    <div class="deco-card overflow-hidden" style="height:350px">
+      <iframe src="http://localhost:7703" style="width:100%;height:100%;border:none;background:#000"></iframe>
+    </div>
+    <p class="text-xs mt-2" style="color:rgba(212,175,55,0.25)">
+      このターミナルは実際のシェルです。sqlite3 demos/03_データ分析/analytics.db でDBを操作できます。
+    </p>
+  </section>
+
+  <!-- Dataset Table -->
+  <section class="fade-up fade-up-3">
+    <div class="flex items-center gap-3 mb-5">
+      <span class="deco-diamond"></span>
+      <h2 class="text-2xl font-display tracking-widest gold-text">データセット一覧</h2>
+    </div>
+    <div class="deco-card p-6 overflow-hidden">
+      <div style="max-height:350px;overflow-y:auto">
+        <table class="data-table">
+          <thead><tr>
+            <th>名前</th><th>ソース</th><th style="text-align:right">行数</th><th style="text-align:right">列数</th><th>ステータス</th><th>取込日</th>
+          </tr></thead>
+          <tbody id="datasetBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Analysis Results -->
+  <section class="fade-up fade-up-4">
+    <div class="flex items-center justify-between mb-5">
+      <div class="flex items-center gap-3">
+        <span class="deco-diamond"></span>
+        <h2 class="text-2xl font-display tracking-widest gold-text">分析結果</h2>
+      </div>
+      <select id="filterDataset" onchange="renderAnalyses()" class="deco-select"><option value="">全データセット</option></select>
+    </div>
+    <div class="deco-card overflow-hidden">
+      <div style="max-height:500px;overflow-y:auto">
+        <table class="data-table">
+          <thead><tr>
+            <th>データセット</th><th>分析タイプ</th><th>結果サマリ</th><th>実行日</th>
+          </tr></thead>
+          <tbody id="analysisBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Job Log -->
+  <section class="fade-up fade-up-4">
+    <div class="flex items-center gap-3 mb-5">
+      <span class="deco-diamond"></span>
+      <h2 class="text-xl font-display tracking-widest gold-text">操作ログ</h2>
+    </div>
+    <div class="deco-card overflow-hidden">
+      <div style="max-height:200px;overflow-y:auto">
+        <table class="data-table">
+          <thead><tr><th style="width:160px">日時</th><th style="width:80px">種別</th><th style="width:80px">状態</th><th>詳細</th></tr></thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<div class="flex items-center gap-4 max-w-6xl mx-auto px-6 mt-12">
+  <div class="flex-1 h-px" style="background:linear-gradient(90deg,transparent,rgba(212,175,55,0.4))"></div>
+  <div class="w-2 h-2 rotate-45" style="background:#d4af37"></div>
+  <div class="flex-1 h-px" style="background:linear-gradient(90deg,rgba(212,175,55,0.4),transparent)"></div>
+</div>
+<footer class="py-6">
+  <div class="max-w-6xl mx-auto px-6 flex items-center justify-between text-xs" style="color:rgba(212,175,55,0.25)">
+    <span>Powered by Claude Code + SQLite</span>
+    <span id="lastUpdated">—</span>
+  </div>
+</footer>
+
+<script>
+var db = null;
+
+function el(tag, attrs, children) {
+  var e = document.createElement(tag);
+  if (attrs) Object.keys(attrs).forEach(function(k) {
+    if (k === 'class') e.className = attrs[k];
+    else if (k === 'style') e.setAttribute('style', attrs[k]);
+    else e.setAttribute(k, attrs[k]);
+  });
+  if (children) {
+    if (typeof children === 'string') e.textContent = children;
+    else if (Array.isArray(children)) children.forEach(function(c) { if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    else e.appendChild(children);
+  }
+  return e;
+}
+function clearEl(id) { var e = document.getElementById(id); while (e.firstChild) e.removeChild(e.firstChild); return e; }
+
+async function initDB() {
+  try {
+    var SQL = await initSqlJs({ locateFile: function(f) { return 'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/' + f; } });
+    var resp = await fetch('./analytics.db');
+    if (!resp.ok) throw new Error('DB fetch failed: ' + resp.status);
+    var buf = await resp.arrayBuffer();
+    db = new SQL.Database(new Uint8Array(buf));
+    var st = document.getElementById('dbStatus');
+    st.textContent = '';
+    st.appendChild(el('div', {class:'pulse-dot', style:'background:#22c55e'}));
+    st.appendChild(el('span', null, 'DB接続済み'));
+    refreshAll();
+  } catch (e) {
+    var st = document.getElementById('dbStatus');
+    st.textContent = '';
+    st.appendChild(el('div', {class:'pulse-dot', style:'background:#ef4444'}));
+    st.appendChild(el('span', null, 'エラー: ' + e.message));
+  }
+}
+
+function query(sql, params) {
+  var stmt = db.prepare(sql);
+  if (params) stmt.bind(params);
+  var rows = [];
+  while (stmt.step()) rows.push(stmt.getAsObject());
+  stmt.free();
+  return rows;
+}
+
+function refreshAll() {
+  renderKPI(); renderDatasets(); renderAnalyses(); renderJobLog(); renderFilterOptions();
+  document.getElementById('lastUpdated').textContent = '最終更新: ' + new Date().toLocaleTimeString('ja-JP');
+}
+
+function renderKPI() {
+  var datasets = query("SELECT count(*) as c FROM datasets")[0].c;
+  var analyses = query("SELECT count(*) as c FROM analyses")[0].c;
+  var totalRows = query("SELECT coalesce(sum(row_count),0) as s FROM datasets")[0].s;
+  var lastUpdate = query("SELECT max(created_at) as d FROM analyses")[0].d;
+  document.getElementById('kpiDatasets').textContent = datasets;
+  document.getElementById('kpiAnalyses').textContent = analyses;
+  document.getElementById('kpiRows').textContent = totalRows.toLocaleString();
+  document.getElementById('kpiLastUpdate').textContent = lastUpdate ? lastUpdate.substring(0, 10) : '\u2014';
+}
+
+function renderDatasets() {
+  var rows = query("SELECT * FROM datasets ORDER BY created_at DESC");
+  var tbody = clearEl('datasetBody');
+  rows.forEach(function(r) {
+    var badgeClass = r.status === 'analyzed' ? 'badge-analyzed' : 'badge-pending';
+    var badgeLabel = r.status === 'analyzed' ? '分析済み' : '未処理';
+    tbody.appendChild(el('tr', null, [
+      el('td', {style:'font-weight:500;color:#e8dcc8'}, r.name),
+      el('td', {style:'font-size:13px;color:rgba(212,175,55,0.5)'}, r.source),
+      el('td', {style:'text-align:right;color:#d4af37'}, r.row_count.toLocaleString()),
+      el('td', {style:'text-align:right;color:rgba(212,175,55,0.6)'}, String(r.column_count)),
+      el('td', null, el('span', {class:'badge ' + badgeClass}, badgeLabel)),
+      el('td', {style:'font-size:13px;color:rgba(212,175,55,0.4)'}, (r.created_at || '').substring(0, 10)),
+    ]));
+  });
+}
+
+function renderAnalyses() {
+  var df = document.getElementById('filterDataset').value;
+  var sql = "SELECT a.*, d.name as dataset_name FROM analyses a JOIN datasets d ON a.dataset_id = d.id WHERE 1=1";
+  var params = [];
+  if (df) { sql += " AND a.dataset_id = ?"; params.push(Number(df)); }
+  sql += " ORDER BY a.created_at DESC";
+
+  var rows = query(sql, params.length ? params : undefined);
+  var tbody = clearEl('analysisBody');
+
+  if (!rows.length) {
+    var td = el('td', {colspan:'4', style:'text-align:center;padding:32px;color:rgba(212,175,55,0.25)'}, '該当データなし');
+    tbody.appendChild(el('tr', null, td));
+    return;
+  }
+
+  rows.forEach(function(r) {
+    tbody.appendChild(el('tr', null, [
+      el('td', {style:'font-size:13px;color:#d4af37'}, r.dataset_name),
+      el('td', {style:'font-weight:500;color:#e8dcc8'}, r.type),
+      el('td', {style:'font-size:13px;color:rgba(232,220,200,0.7);max-width:350px'}, r.result_summary || ''),
+      el('td', {style:'font-size:13px;color:rgba(212,175,55,0.4)'}, (r.created_at || '').substring(0, 10)),
+    ]));
+  });
+}
+
+function renderFilterOptions() {
+  var ds = query("SELECT id, name FROM datasets ORDER BY name");
+  var sel = document.getElementById('filterDataset');
+  var cur = sel.value;
+  while (sel.options.length > 1) sel.remove(1);
+  ds.forEach(function(r) {
+    var opt = document.createElement('option');
+    opt.value = r.id; opt.textContent = r.name;
+    sel.appendChild(opt);
+  });
+  sel.value = cur;
+}
+
+function renderJobLog() {
+  var rows = query("SELECT * FROM job_log ORDER BY id DESC LIMIT 20");
+  var types = { import:'取込', analyze:'分析', visualize:'可視化', export:'出力' };
+  var colors = { completed:'#d4af37', running:'#e8c872', failed:'#ef4444' };
+  var tbody = clearEl('logBody');
+  rows.forEach(function(r) {
+    tbody.appendChild(el('tr', null, [
+      el('td', {style:'font-size:13px;color:rgba(212,175,55,0.3)'}, r.created_at || '\u2014'),
+      el('td', {style:'font-size:13px;color:rgba(212,175,55,0.5)'}, types[r.job_type] || r.job_type),
+      el('td', {style:'font-size:13px;font-weight:500;color:' + (colors[r.status] || '#e8dcc8')}, r.status),
+      el('td', {style:'font-size:13px;color:rgba(232,220,200,0.4)'}, r.detail || ''),
+    ]));
+  });
+}
+
+document.addEventListener('DOMContentLoaded', initDB);
+</script>
+
+</body>
+</html>

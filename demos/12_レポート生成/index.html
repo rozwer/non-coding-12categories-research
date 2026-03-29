@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>レポート生成 デモ</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700;800;900&family=Barlow+Condensed:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
+<script>
+tailwind.config={theme:{extend:{
+  fontFamily:{display:['Barlow Condensed','sans-serif'],body:['Barlow','sans-serif']},
+  colors:{
+    swiss:{black:'#111111',red:'#e41e31',white:'#ffffff',gray:'#888888',light:'#f5f5f5'}
+  }
+}}}
+</script>
+<style>
+body{font-family:'Barlow',sans-serif;background:#ffffff;color:#111111}
+.font-display{font-family:'Barlow Condensed',sans-serif}
+
+.swiss-card{
+  background:#ffffff;
+  border:2px solid #111111;
+  transition:all 0.15s ease;
+}
+.swiss-card:hover{box-shadow:6px 6px 0 #111111}
+
+.swiss-card-red{border-color:#e41e31}
+.swiss-card-red:hover{box-shadow:6px 6px 0 #e41e31}
+
+@keyframes slide-in{from{opacity:0;transform:translateX(-20px)}to{opacity:1;transform:translateX(0)}}
+.slide-in{opacity:0;animation:slide-in 0.4s ease-out forwards}
+.slide-in-1{animation-delay:0.05s}.slide-in-2{animation-delay:0.1s}.slide-in-3{animation-delay:0.15s}.slide-in-4{animation-delay:0.2s}
+
+.data-table{border-collapse:collapse;width:100%;font-size:13px}
+.data-table th{
+  text-align:left;padding:12px 16px;font-weight:700;font-size:11px;
+  text-transform:uppercase;letter-spacing:0.12em;
+  color:#e41e31;border-bottom:3px solid #111111;
+  font-family:'Barlow Condensed',sans-serif;
+}
+.data-table td{padding:12px 16px;border-bottom:1px solid #11111115;vertical-align:middle}
+.data-table tr:hover td{background:#f5f5f5}
+
+.badge{display:inline-flex;align-items:center;padding:2px 12px;font-size:11px;font-weight:600;letter-spacing:0.05em;text-transform:uppercase;font-family:'Barlow Condensed',sans-serif}
+.badge-completed{color:#111111;border-left:3px solid #111111;padding-left:8px}
+.badge-draft{color:#888888;border-left:3px solid #888888;padding-left:8px}
+.badge-generating{color:#e41e31;border-left:3px solid #e41e31;padding-left:8px}
+
+.pulse-dot{width:8px;height:8px;border-radius:50%;animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.3}}
+
+select.swiss-select{
+  background:#fff;border:2px solid #111;
+  color:#111;padding:5px 10px;font-size:12px;
+  font-family:'Barlow',sans-serif;font-weight:500;
+}
+
+.kpi-number{font-family:'Barlow Condensed',sans-serif;font-weight:800;letter-spacing:-0.02em}
+.red-bar{width:100%;height:4px;background:#e41e31}
+</style>
+</head>
+<body class="min-h-screen">
+
+<header class="sticky top-0 z-50" style="background:rgba(255,255,255,0.97);backdrop-filter:blur(8px);border-bottom:3px solid #111111">
+  <div class="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
+    <div class="flex items-center gap-5">
+      <div class="w-12 h-12 flex items-center justify-center font-display text-2xl font-bold" style="color:#fff;background:#e41e31">12</div>
+      <div>
+        <h1 class="text-2xl font-display font-bold tracking-tight" style="color:#111">REPORT GENERATION</h1>
+        <p class="text-xs font-display tracking-widest uppercase" style="color:#888">レポート生成・テンプレート管理</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-4">
+      <div id="dbStatus" class="flex items-center gap-2 text-xs" style="color:#888">
+        <div class="pulse-dot" style="background:#e41e31"></div>
+        <span>DB読み込み中...</span>
+      </div>
+      <span class="text-xs px-4 py-1 font-display font-bold tracking-wider" style="color:#e41e31;border:2px solid #e41e31">reports.db</span>
+    </div>
+  </div>
+  <nav style="max-width:72rem;margin:0 auto;padding:0 1.5rem;display:flex;align-items:center;gap:2px;padding-bottom:6px;padding-top:2px">
+    <a href="../01_記事作成/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#ccc;text-decoration:none;font-family:Barlow Condensed,sans-serif;letter-spacing:0.02em;transition:all 0.15s" onmouseover="this.style.color='#e41e31';this.style.background='#f5f5f5'" onmouseout="this.style.color='#ccc';this.style.background='transparent'">01</a>
+    <a href="../02_メール管理/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#ccc;text-decoration:none;font-family:Barlow Condensed,sans-serif;letter-spacing:0.02em;transition:all 0.15s" onmouseover="this.style.color='#e41e31';this.style.background='#f5f5f5'" onmouseout="this.style.color='#ccc';this.style.background='transparent'">02</a>
+    <a href="../03_データ分析/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#ccc;text-decoration:none;font-family:Barlow Condensed,sans-serif;letter-spacing:0.02em;transition:all 0.15s" onmouseover="this.style.color='#e41e31';this.style.background='#f5f5f5'" onmouseout="this.style.color='#ccc';this.style.background='transparent'">03</a>
+    <a href="../04_リサーチ/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#ccc;text-decoration:none;font-family:Barlow Condensed,sans-serif;letter-spacing:0.02em;transition:all 0.15s" onmouseover="this.style.color='#e41e31';this.style.background='#f5f5f5'" onmouseout="this.style.color='#ccc';this.style.background='transparent'">04</a>
+    <a href="../05_プロジェクト管理/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#ccc;text-decoration:none;font-family:Barlow Condensed,sans-serif;letter-spacing:0.02em;transition:all 0.15s" onmouseover="this.style.color='#e41e31';this.style.background='#f5f5f5'" onmouseout="this.style.color='#ccc';this.style.background='transparent'">05</a>
+    <a href="../06_ファイル整理/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#ccc;text-decoration:none;font-family:Barlow Condensed,sans-serif;letter-spacing:0.02em;transition:all 0.15s" onmouseover="this.style.color='#e41e31';this.style.background='#f5f5f5'" onmouseout="this.style.color='#ccc';this.style.background='transparent'">06</a>
+    <a href="../07_経費集計/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#ccc;text-decoration:none;font-family:Barlow Condensed,sans-serif;letter-spacing:0.02em;transition:all 0.15s" onmouseover="this.style.color='#e41e31';this.style.background='#f5f5f5'" onmouseout="this.style.color='#ccc';this.style.background='transparent'">07</a>
+    <a href="../08_請求書突合/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#ccc;text-decoration:none;font-family:Barlow Condensed,sans-serif;letter-spacing:0.02em;transition:all 0.15s" onmouseover="this.style.color='#e41e31';this.style.background='#f5f5f5'" onmouseout="this.style.color='#ccc';this.style.background='transparent'">08</a>
+    <a href="../09_プレゼン資料/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#ccc;text-decoration:none;font-family:Barlow Condensed,sans-serif;letter-spacing:0.02em;transition:all 0.15s" onmouseover="this.style.color='#e41e31';this.style.background='#f5f5f5'" onmouseout="this.style.color='#ccc';this.style.background='transparent'">09</a>
+    <a href="../10_議事録作成/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#ccc;text-decoration:none;font-family:Barlow Condensed,sans-serif;letter-spacing:0.02em;transition:all 0.15s" onmouseover="this.style.color='#e41e31';this.style.background='#f5f5f5'" onmouseout="this.style.color='#ccc';this.style.background='transparent'">10</a>
+    <a href="../11_翻訳/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#ccc;text-decoration:none;font-family:Barlow Condensed,sans-serif;letter-spacing:0.02em;transition:all 0.15s" onmouseover="this.style.color='#e41e31';this.style.background='#f5f5f5'" onmouseout="this.style.color='#ccc';this.style.background='transparent'">11</a>
+    <a href="../12_レポート生成/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:#fff;text-decoration:none;font-family:Barlow Condensed,sans-serif;letter-spacing:0.02em;background:#e41e31">12</a>
+  </nav>
+</header>
+
+<main class="max-w-6xl mx-auto px-6 py-10 space-y-12">
+
+  <!-- KPI -->
+  <section class="grid grid-cols-1 sm:grid-cols-4 gap-0 border-2 border-black slide-in slide-in-1">
+    <div class="p-6 text-center border-r-0 sm:border-r-2 border-b-2 sm:border-b-0 border-black">
+      <div class="text-5xl kpi-number" id="kpiTotal" style="color:#111">--</div>
+      <div class="red-bar my-3"></div>
+      <div class="text-xs font-display font-bold tracking-widest uppercase" style="color:#888">REPORTS</div>
+    </div>
+    <div class="p-6 text-center border-r-0 sm:border-r-2 border-b-2 sm:border-b-0 border-black">
+      <div class="text-5xl kpi-number" id="kpiCompleted" style="color:#111">--</div>
+      <div class="red-bar my-3"></div>
+      <div class="text-xs font-display font-bold tracking-widest uppercase" style="color:#888">GENERATED</div>
+    </div>
+    <div class="p-6 text-center border-r-0 sm:border-r-2 border-b-2 sm:border-b-0 border-black">
+      <div class="text-5xl kpi-number" id="kpiTemplates" style="color:#e41e31">--</div>
+      <div class="red-bar my-3"></div>
+      <div class="text-xs font-display font-bold tracking-widest uppercase" style="color:#888">TEMPLATES</div>
+    </div>
+    <div class="p-6 text-center">
+      <div class="text-5xl kpi-number" id="kpiPages" style="color:#111">--</div>
+      <div class="red-bar my-3"></div>
+      <div class="text-xs font-display font-bold tracking-widest uppercase" style="color:#888">TOTAL PAGES</div>
+    </div>
+  </section>
+
+  <!-- Terminal -->
+  <section class="slide-in slide-in-2">
+    <div class="flex items-center gap-4 mb-4">
+      <div class="w-10 h-1" style="background:#e41e31"></div>
+      <h2 class="text-2xl font-display font-bold tracking-tight">TERMINAL</h2>
+      <span class="text-xs px-3 py-1 font-display font-bold tracking-wider" style="color:#888;border:1px solid #888">TTYD</span>
+    </div>
+    <div class="swiss-card overflow-hidden" style="height:350px">
+      <iframe src="http://localhost:7712" style="width:100%;height:100%;border:none;background:#111"></iframe>
+    </div>
+    <p class="text-xs mt-2" style="color:#888">
+      sqlite3 demos/12_レポート生成/reports.db でDBを操作できます
+    </p>
+  </section>
+
+  <!-- Templates -->
+  <section class="slide-in slide-in-3">
+    <div class="flex items-center gap-4 mb-4">
+      <div class="w-10 h-1" style="background:#e41e31"></div>
+      <h2 class="text-2xl font-display font-bold tracking-tight">TEMPLATES</h2>
+    </div>
+    <div id="templateCards" class="grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
+  </section>
+
+  <!-- Reports -->
+  <section class="slide-in slide-in-3">
+    <div class="flex items-center justify-between mb-4">
+      <div class="flex items-center gap-4">
+        <div class="w-10 h-1" style="background:#e41e31"></div>
+        <h2 class="text-2xl font-display font-bold tracking-tight">REPORTS</h2>
+      </div>
+      <div class="flex items-center gap-3">
+        <select id="filterStatus" onchange="renderReports()" class="swiss-select">
+          <option value="">ALL STATUS</option><option value="completed">COMPLETED</option><option value="draft">DRAFT</option><option value="generating">GENERATING</option>
+        </select>
+        <select id="filterTemplate" onchange="renderReports()" class="swiss-select">
+          <option value="">ALL TEMPLATES</option>
+        </select>
+      </div>
+    </div>
+    <div class="swiss-card overflow-hidden">
+      <div style="max-height:500px;overflow-y:auto">
+        <table class="data-table">
+          <thead><tr><th>TITLE</th><th>TEMPLATE</th><th>STATUS</th><th style="text-align:right">PAGES</th><th>FORMAT</th><th>DATE</th></tr></thead>
+          <tbody id="reportBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Job Log -->
+  <section class="slide-in slide-in-4">
+    <div class="flex items-center gap-4 mb-4">
+      <div class="w-10 h-1" style="background:#111"></div>
+      <h2 class="text-xl font-display font-bold tracking-tight">JOB LOG</h2>
+    </div>
+    <div class="swiss-card overflow-hidden">
+      <div style="max-height:200px;overflow-y:auto">
+        <table class="data-table">
+          <thead><tr><th style="width:160px">DATETIME</th><th style="width:100px">TYPE</th><th style="width:80px">STATUS</th><th>DETAIL</th></tr></thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer style="border-top:3px solid #111111" class="mt-12">
+  <div class="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between text-xs" style="color:#888">
+    <span class="font-display font-bold tracking-wider">POWERED BY CLAUDE CODE + SQLITE</span>
+    <span id="lastUpdated">--</span>
+  </div>
+</footer>
+
+<script>
+var db = null;
+
+function el(tag, attrs, children) {
+  var e = document.createElement(tag);
+  if (attrs) Object.keys(attrs).forEach(function(k) {
+    if (k === 'class') e.className = attrs[k];
+    else if (k === 'style') e.setAttribute('style', attrs[k]);
+    else e.setAttribute(k, attrs[k]);
+  });
+  if (children) {
+    if (typeof children === 'string') e.textContent = children;
+    else if (Array.isArray(children)) children.forEach(function(c) { if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    else e.appendChild(children);
+  }
+  return e;
+}
+function clearEl(id) { var e = document.getElementById(id); while (e.firstChild) e.removeChild(e.firstChild); return e; }
+
+async function initDB() {
+  try {
+    var SQL = await initSqlJs({ locateFile: function(f) { return 'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/' + f; } });
+    var resp = await fetch('./reports.db');
+    if (!resp.ok) throw new Error('DB fetch failed: ' + resp.status);
+    var buf = await resp.arrayBuffer();
+    db = new SQL.Database(new Uint8Array(buf));
+    var st = document.getElementById('dbStatus');
+    st.textContent = '';
+    st.appendChild(el('div', {class:'pulse-dot', style:'background:#111'}));
+    st.appendChild(el('span', null, 'DB接続済み'));
+    refreshAll();
+  } catch (e) {
+    var st = document.getElementById('dbStatus');
+    st.textContent = '';
+    st.appendChild(el('div', {class:'pulse-dot', style:'background:#e41e31'}));
+    st.appendChild(el('span', null, 'エラー: ' + e.message));
+  }
+}
+
+function query(sql, params) {
+  var stmt = db.prepare(sql);
+  if (params) stmt.bind(params);
+  var rows = [];
+  while (stmt.step()) rows.push(stmt.getAsObject());
+  stmt.free();
+  return rows;
+}
+
+function refreshAll() {
+  renderKPI(); renderReports(); renderTemplates(); renderJobLog(); renderFilterOptions();
+  document.getElementById('lastUpdated').textContent = '最終更新: ' + new Date().toLocaleTimeString('ja-JP');
+}
+
+function renderKPI() {
+  var total = query("SELECT count(*) as c FROM reports")[0].c;
+  var completed = query("SELECT count(*) as c FROM reports WHERE status='completed'")[0].c;
+  var templates = query("SELECT count(*) as c FROM templates")[0].c;
+  var pages = query("SELECT coalesce(sum(page_count),0) as s FROM reports")[0].s;
+  document.getElementById('kpiTotal').textContent = total;
+  document.getElementById('kpiCompleted').textContent = completed;
+  document.getElementById('kpiTemplates').textContent = templates;
+  document.getElementById('kpiPages').textContent = pages;
+}
+
+function renderTemplates() {
+  var rows = query("SELECT t.*, count(r.id) as report_count, coalesce(sum(r.page_count),0) as total_pages FROM templates t LEFT JOIN reports r ON r.template = t.name GROUP BY t.id ORDER BY t.id");
+  var container = clearEl('templateCards');
+
+  rows.forEach(function(r) {
+    var sections = (r.sections || '').split(',');
+    var secEls = sections.map(function(s) {
+      return el('span', {style:'font-size:10px;padding:2px 8px;background:#f5f5f5;border:1px solid #ddd;font-family:Barlow Condensed,sans-serif;letter-spacing:0.05em;text-transform:uppercase'}, s.trim());
+    });
+
+    var card = el('div', {class:'swiss-card p-5', style:'display:flex;flex-direction:column;gap:12px'}, [
+      el('div', {style:'display:flex;align-items:center;justify-content:space-between'}, [
+        el('h3', {class:'font-display', style:'font-size:18px;font-weight:700;letter-spacing:-0.01em'}, r.name),
+        el('span', {style:'font-size:24px;font-weight:800;color:#e41e31;font-family:Barlow Condensed,sans-serif'}, r.report_count + ''),
+      ]),
+      el('p', {style:'font-size:12px;color:#888'}, r.description || ''),
+      el('div', {style:'display:flex;flex-wrap:wrap;gap:4px'}, secEls),
+      el('div', {style:'display:flex;justify-content:space-between;font-size:11px;color:#888;border-top:1px solid #11111115;padding-top:8px'}, [
+        el('span', null, 'デフォルト: ' + (r.default_format || 'PDF')),
+        el('span', null, '総ページ: ' + r.total_pages),
+      ]),
+    ]);
+    container.appendChild(card);
+  });
+}
+
+function renderReports() {
+  var sf = document.getElementById('filterStatus').value;
+  var tf = document.getElementById('filterTemplate').value;
+  var sql = "SELECT * FROM reports WHERE 1=1";
+  var params = [];
+  if (sf) { sql += " AND status = ?"; params.push(sf); }
+  if (tf) { sql += " AND template = ?"; params.push(tf); }
+  sql += " ORDER BY created_at DESC";
+
+  var rows = query(sql, params.length ? params : undefined);
+  var tbody = clearEl('reportBody');
+
+  if (!rows.length) {
+    var td = el('td', {colspan:'6', style:'text-align:center;padding:32px;color:#888'}, '該当データなし');
+    tbody.appendChild(el('tr', null, td));
+    return;
+  }
+
+  rows.forEach(function(r) {
+    var statusCls = r.status === 'completed' ? 'badge-completed' : r.status === 'draft' ? 'badge-draft' : 'badge-generating';
+    var statusText = r.status === 'completed' ? 'COMPLETED' : r.status === 'draft' ? 'DRAFT' : 'GENERATING';
+
+    tbody.appendChild(el('tr', null, [
+      el('td', {style:'font-weight:600'}, r.title),
+      el('td', {style:'font-size:12px;color:#888'}, r.template || '--'),
+      el('td', null, el('span', {class:'badge ' + statusCls}, statusText)),
+      el('td', {style:'text-align:right;font-weight:700;font-family:Barlow Condensed,sans-serif;font-size:16px;color:' + (r.page_count > 0 ? '#111' : '#ccc')}, r.page_count || '0'),
+      el('td', null, el('span', {style:'font-size:11px;font-weight:700;font-family:Barlow Condensed,sans-serif;letter-spacing:0.08em;color:' + (r.format === 'PDF' ? '#e41e31' : '#111')}, r.format || '--')),
+      el('td', {style:'font-size:11px;color:#888'}, r.created_at || '--'),
+    ]));
+  });
+}
+
+function renderFilterOptions() {
+  var templates = query("SELECT DISTINCT template FROM reports WHERE template IS NOT NULL ORDER BY template");
+  var sel = document.getElementById('filterTemplate');
+  var cur = sel.value;
+  while (sel.options.length > 1) sel.remove(1);
+  templates.forEach(function(r) {
+    var opt = document.createElement('option');
+    opt.value = r.template; opt.textContent = r.template;
+    sel.appendChild(opt);
+  });
+  sel.value = cur;
+}
+
+function renderJobLog() {
+  var rows = query("SELECT * FROM job_log ORDER BY id DESC LIMIT 20");
+  var types = {generate:'生成',template_update:'更新'};
+  var colors = {completed:'#111',running:'#e41e31',failed:'#888'};
+  var tbody = clearEl('logBody');
+  rows.forEach(function(r) {
+    tbody.appendChild(el('tr', null, [
+      el('td', {style:'font-size:12px;color:#888'}, r.created_at || '--'),
+      el('td', {style:'font-size:12px;font-weight:600;font-family:Barlow Condensed,sans-serif;letter-spacing:0.05em;text-transform:uppercase'}, types[r.job_type] || r.job_type),
+      el('td', {style:'font-size:12px;font-weight:700;color:' + (colors[r.status] || '#111')}, r.status.toUpperCase()),
+      el('td', {style:'font-size:12px;color:#888'}, r.detail || ''),
+    ]));
+  });
+}
+
+document.addEventListener('DOMContentLoaded', initDB);
+</script>
+
+</body>
+</html>

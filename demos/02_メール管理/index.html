@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="ja" class="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>メール管理・自動返信 デモ</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
+<script>
+tailwind.config={darkMode:'class',theme:{extend:{
+  fontFamily:{display:['Space Mono','monospace'],body:['JetBrains Mono','monospace']},
+  colors:{
+    terminal:{black:'#0a0a0a',green:'#00ff41',dim:'#00cc33',darkgreen:'#003b00'}
+  }
+}}}
+</script>
+<style>
+body{font-family:'JetBrains Mono',monospace;background:#0a0a0a;color:#e0e0e0}
+.font-display{font-family:'Space Mono',monospace}
+
+.brutal-card{
+  background:#111;
+  border:2px solid #00ff41;
+  transition:all 0.2s ease;
+}
+.brutal-card:hover{box-shadow:0 0 20px rgba(0,255,65,0.15)}
+
+.divider-green{height:2px;background:#00ff41}
+
+.scanlines::before{
+  content:'';position:fixed;top:0;left:0;right:0;bottom:0;
+  background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,255,65,0.015) 2px,rgba(0,255,65,0.015) 4px);
+  pointer-events:none;z-index:100;
+}
+
+@keyframes fadeUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+.fade-up{opacity:0;animation:fadeUp 0.5s ease-out forwards}
+.fade-up-1{animation-delay:0.1s}.fade-up-2{animation-delay:0.2s}.fade-up-3{animation-delay:0.3s}.fade-up-4{animation-delay:0.4s}
+
+.data-table{border-collapse:collapse;width:100%;font-size:12px}
+.data-table th{
+  text-align:left;padding:10px 14px;font-weight:700;font-size:10px;
+  text-transform:uppercase;letter-spacing:0.1em;
+  color:#00ff41;border-bottom:2px solid #00ff41;
+  font-family:'Space Mono',monospace;
+}
+.data-table td{padding:10px 14px;border-bottom:1px solid rgba(0,255,65,0.1);vertical-align:middle;font-size:11px}
+.data-table tr:hover td{background:rgba(0,255,65,0.03)}
+
+.badge{display:inline-flex;align-items:center;padding:2px 8px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em}
+.badge-high{color:#ff4141;border:1px solid #ff4141}
+.badge-mid{color:#ffaa00;border:1px solid #ffaa00}
+.badge-low{color:#00ff41;border:1px solid #00ff41}
+.badge-processed{color:#00ff41;border:1px solid rgba(0,255,65,0.3)}
+.badge-unprocessed{color:#ff4141;border:1px solid rgba(255,65,65,0.3)}
+
+.pulse-dot{width:8px;height:8px;border-radius:50%;animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.3}}
+
+select.term-select{
+  background:#111;border:1px solid #00ff41;
+  color:#00ff41;padding:4px 8px;font-size:11px;
+  font-family:'JetBrains Mono',monospace;
+}
+select.term-select option{background:#0a0a0a;color:#00ff41}
+</style>
+</head>
+<body class="min-h-screen scanlines">
+
+<header class="sticky top-0 z-50" style="background:#0a0a0a;border-bottom:2px solid #00ff41">
+  <div class="max-w-6xl mx-auto px-6 py-5 flex items-center justify-between">
+    <div class="flex items-center gap-4">
+      <div class="w-12 h-12 flex items-center justify-center font-display text-2xl font-bold" style="color:#00ff41;border:2px solid #00ff41">02</div>
+      <div>
+        <h1 class="text-xl font-display font-bold tracking-wide" style="color:#00ff41">メール管理・自動返信</h1>
+        <p class="text-xs tracking-widest uppercase mt-0.5" style="color:rgba(0,255,65,0.4)">Email Management &amp; Auto-Reply</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-4">
+      <div id="dbStatus" class="flex items-center gap-2 text-xs" style="color:rgba(0,255,65,0.5)">
+        <div class="pulse-dot" style="background:#ffaa00"></div>
+        <span>DB読み込み中...</span>
+      </div>
+      <span class="text-xs px-4 py-1.5 tracking-wider font-bold" style="color:#00ff41;border:1px solid #00ff41">emails.db</span>
+    </div>
+  </div>
+  <div style="max-width:72rem;margin:0 auto;padding:0 1.5rem">
+    <nav id="catNav" style="display:flex;gap:4px;justify-content:flex-end;padding:4px 0"></nav>
+  </div>
+  <script>
+  (function(){
+    var current=2;
+    var names=['01_記事作成','02_メール管理','03_データ分析','04_リサーチ','05_プロジェクト管理','06_ファイル整理','07_経費集計','08_請求書突合','09_プレゼン資料','10_議事録作成','11_翻訳','12_レポート生成'];
+    var nav=document.getElementById('catNav');
+    for(var i=0;i<12;i++){
+      var n=i+1;var num=n<10?'0'+n:String(n);
+      var a=document.createElement('a');
+      a.href='../'+names[i]+'/index.html';
+      a.textContent=num;
+      a.title=names[i];
+      a.style.cssText='display:inline-flex;align-items:center;justify-content:center;width:24px;height:20px;font-size:10px;font-weight:700;text-decoration:none;transition:all 0.2s;font-family:"JetBrains Mono",monospace;';
+      if(n===current){
+        a.style.cssText+='background:#00ff41;color:#0a0a0a;';
+      } else {
+        a.style.cssText+='color:rgba(0,255,65,0.3);border:1px solid rgba(0,255,65,0.15);';
+        a.onmouseover=function(){this.style.background='rgba(0,255,65,0.1)';this.style.color='#00ff41';this.style.borderColor='#00ff41';};
+        a.onmouseout=function(){this.style.background='';this.style.color='rgba(0,255,65,0.3)';this.style.borderColor='rgba(0,255,65,0.15)';};
+      }
+      nav.appendChild(a);
+    }
+  })();
+  </script>
+</header>
+
+<main class="max-w-6xl mx-auto px-6 py-10 space-y-12">
+
+  <!-- KPI -->
+  <section class="grid grid-cols-1 sm:grid-cols-4 gap-6">
+    <div class="brutal-card p-6 text-center fade-up fade-up-1">
+      <div class="text-4xl font-display font-bold mb-1" id="kpiTotal" style="color:#00ff41">—</div>
+      <div class="divider-green my-3"></div>
+      <div class="text-xs tracking-widest uppercase" style="color:rgba(0,255,65,0.4)">総メール数</div>
+    </div>
+    <div class="brutal-card p-6 text-center fade-up fade-up-2">
+      <div class="text-4xl font-display font-bold mb-1" id="kpiProcessed" style="color:#00cc33">—</div>
+      <div class="divider-green my-3"></div>
+      <div class="text-xs tracking-widest uppercase" style="color:rgba(0,255,65,0.4)">処理済み</div>
+    </div>
+    <div class="brutal-card p-6 text-center fade-up fade-up-3">
+      <div class="text-4xl font-display font-bold mb-1" id="kpiUnprocessed" style="color:#ff4141">—</div>
+      <div class="divider-green my-3"></div>
+      <div class="text-xs tracking-widest uppercase" style="color:rgba(0,255,65,0.4)">未処理</div>
+    </div>
+    <div class="brutal-card p-6 text-center fade-up fade-up-4">
+      <div class="text-4xl font-display font-bold mb-1" id="kpiAutoReply" style="color:#00ff41">—</div>
+      <div class="divider-green my-3"></div>
+      <div class="text-xs tracking-widest uppercase" style="color:rgba(0,255,65,0.4)">自動返信数</div>
+    </div>
+  </section>
+
+  <!-- Terminal -->
+  <section class="fade-up fade-up-3">
+    <div class="flex items-center gap-3 mb-5">
+      <div class="w-8 h-px" style="background:#00ff41"></div>
+      <h2 class="text-xl font-display font-bold tracking-wide" style="color:#00ff41">Terminal</h2>
+      <span class="text-xs px-3 py-1 font-bold" style="color:rgba(0,255,65,0.4);border:1px solid rgba(0,255,65,0.2)">ttyd — live shell</span>
+    </div>
+    <div class="brutal-card overflow-hidden" style="height:350px">
+      <iframe src="http://localhost:7702" style="width:100%;height:100%;border:none;background:#000"></iframe>
+    </div>
+    <p class="text-xs mt-2" style="color:rgba(0,255,65,0.25)">
+      $ sqlite3 demos/02_メール管理/emails.db
+    </p>
+  </section>
+
+  <!-- Category Summary -->
+  <section class="fade-up fade-up-3">
+    <div class="flex items-center gap-3 mb-5">
+      <div class="w-8 h-px" style="background:#00ff41"></div>
+      <h2 class="text-xl font-display font-bold tracking-wide" style="color:#00ff41">カテゴリ別集計</h2>
+    </div>
+    <div class="brutal-card p-6">
+      <div id="categorySummary"></div>
+    </div>
+  </section>
+
+  <!-- Email Table -->
+  <section class="fade-up fade-up-4">
+    <div class="flex items-center justify-between mb-5">
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-px" style="background:#00ff41"></div>
+        <h2 class="text-xl font-display font-bold tracking-wide" style="color:#00ff41">メール一覧</h2>
+      </div>
+      <div class="flex items-center gap-3">
+        <select id="filterCategory" onchange="renderEmails()" class="term-select"><option value="">ALL_CATEGORIES</option></select>
+        <select id="filterPriority" onchange="renderEmails()" class="term-select">
+          <option value="">ALL_PRIORITY</option><option value="高">HIGH</option><option value="中">MID</option><option value="低">LOW</option>
+        </select>
+        <select id="filterMailStatus" onchange="renderEmails()" class="term-select">
+          <option value="">ALL_STATUS</option><option value="processed">PROCESSED</option><option value="unprocessed">UNPROCESSED</option>
+        </select>
+      </div>
+    </div>
+    <div class="brutal-card overflow-hidden">
+      <div style="max-height:500px;overflow-y:auto">
+        <table class="data-table">
+          <thead><tr>
+            <th>件名</th><th>送信者</th><th>カテゴリ</th><th>優先度</th><th>状態</th><th>処理日時</th>
+          </tr></thead>
+          <tbody id="emailBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Job Log -->
+  <section class="fade-up fade-up-4">
+    <div class="flex items-center gap-3 mb-5">
+      <div class="w-8 h-px" style="background:#00ff41"></div>
+      <h2 class="text-lg font-display font-bold tracking-wide" style="color:#00ff41">操作ログ</h2>
+    </div>
+    <div class="brutal-card overflow-hidden">
+      <div style="max-height:200px;overflow-y:auto">
+        <table class="data-table">
+          <thead><tr><th style="width:160px">日時</th><th style="width:80px">種別</th><th style="width:80px">状態</th><th>詳細</th></tr></thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer style="border-top:2px solid #00ff41" class="mt-12">
+  <div class="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between text-xs" style="color:rgba(0,255,65,0.25)">
+    <span>Powered by Claude Code + SQLite</span>
+    <span id="lastUpdated">—</span>
+  </div>
+</footer>
+
+<script>
+var db = null;
+
+function el(tag, attrs, children) {
+  var e = document.createElement(tag);
+  if (attrs) Object.keys(attrs).forEach(function(k) {
+    if (k === 'class') e.className = attrs[k];
+    else if (k === 'style') e.setAttribute('style', attrs[k]);
+    else e.setAttribute(k, attrs[k]);
+  });
+  if (children) {
+    if (typeof children === 'string') e.textContent = children;
+    else if (Array.isArray(children)) children.forEach(function(c) { if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    else e.appendChild(children);
+  }
+  return e;
+}
+function clearEl(id) { var e = document.getElementById(id); while (e.firstChild) e.removeChild(e.firstChild); return e; }
+
+async function initDB() {
+  try {
+    var SQL = await initSqlJs({ locateFile: function(f) { return 'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/' + f; } });
+    var resp = await fetch('./emails.db');
+    if (!resp.ok) throw new Error('DB fetch failed: ' + resp.status);
+    var buf = await resp.arrayBuffer();
+    db = new SQL.Database(new Uint8Array(buf));
+    var st = document.getElementById('dbStatus');
+    st.textContent = '';
+    st.appendChild(el('div', {class:'pulse-dot', style:'background:#00ff41'}));
+    st.appendChild(el('span', null, 'DB接続済み'));
+    refreshAll();
+  } catch (e) {
+    var st = document.getElementById('dbStatus');
+    st.textContent = '';
+    st.appendChild(el('div', {class:'pulse-dot', style:'background:#ff4141'}));
+    st.appendChild(el('span', null, 'エラー: ' + e.message));
+  }
+}
+
+function query(sql, params) {
+  var stmt = db.prepare(sql);
+  if (params) stmt.bind(params);
+  var rows = [];
+  while (stmt.step()) rows.push(stmt.getAsObject());
+  stmt.free();
+  return rows;
+}
+
+function refreshAll() {
+  renderKPI(); renderEmails(); renderCategorySummary(); renderJobLog(); renderFilterOptions();
+  document.getElementById('lastUpdated').textContent = '最終更新: ' + new Date().toLocaleTimeString('ja-JP');
+}
+
+function renderKPI() {
+  var total = query("SELECT count(*) as c FROM emails")[0].c;
+  var processed = query("SELECT count(*) as c FROM emails WHERE status = 'processed'")[0].c;
+  var autoReply = query("SELECT count(*) as c FROM emails WHERE reply_draft IS NOT NULL")[0].c;
+  document.getElementById('kpiTotal').textContent = total;
+  document.getElementById('kpiProcessed').textContent = processed;
+  document.getElementById('kpiUnprocessed').textContent = total - processed;
+  document.getElementById('kpiAutoReply').textContent = autoReply;
+}
+
+function renderEmails() {
+  var cf = document.getElementById('filterCategory').value;
+  var pf = document.getElementById('filterPriority').value;
+  var mf = document.getElementById('filterMailStatus').value;
+  var sql = "SELECT * FROM emails WHERE 1=1";
+  var params = [];
+  if (cf) { sql += " AND category = ?"; params.push(cf); }
+  if (pf) { sql += " AND priority = ?"; params.push(pf); }
+  if (mf) { sql += " AND status = ?"; params.push(mf); }
+  sql += " ORDER BY id DESC";
+
+  var rows = query(sql, params.length ? params : undefined);
+  var tbody = clearEl('emailBody');
+
+  if (!rows.length) {
+    var td = el('td', {colspan:'6', style:'text-align:center;padding:32px;color:rgba(0,255,65,0.2)'}, 'NO DATA FOUND');
+    tbody.appendChild(el('tr', null, td));
+    return;
+  }
+
+  rows.forEach(function(r) {
+    var prioClass = r.priority === '高' ? 'badge-high' : r.priority === '中' ? 'badge-mid' : 'badge-low';
+    var statusClass = r.status === 'processed' ? 'badge-processed' : 'badge-unprocessed';
+    var statusLabel = r.status === 'processed' ? 'DONE' : 'PENDING';
+
+    var senderDisplay = r.sender;
+    var angleIdx = senderDisplay.indexOf('<');
+    if (angleIdx > 0) senderDisplay = senderDisplay.substring(0, angleIdx).trim();
+
+    tbody.appendChild(el('tr', null, [
+      el('td', {style:'color:#e0e0e0;max-width:250px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'}, r.subject),
+      el('td', {style:'color:rgba(0,255,65,0.5);font-size:10px'}, senderDisplay),
+      el('td', {style:'color:rgba(0,255,65,0.6)'}, r.category || '\u2014'),
+      el('td', null, el('span', {class:'badge ' + prioClass}, r.priority || '\u2014')),
+      el('td', null, el('span', {class:'badge ' + statusClass}, statusLabel)),
+      el('td', {style:'font-size:10px;color:rgba(0,255,65,0.3)'}, r.processed_at || '\u2014'),
+    ]));
+  });
+}
+
+function renderCategorySummary() {
+  var rows = query(
+    "SELECT coalesce(category, 'その他') as name, count(*) as cnt, " +
+    "sum(CASE WHEN status='processed' THEN 1 ELSE 0 END) as done " +
+    "FROM emails GROUP BY coalesce(category, 'その他') ORDER BY cnt DESC"
+  );
+  var maxC = 0;
+  rows.forEach(function(r) { if (r.cnt > maxC) maxC = r.cnt; });
+  var container = clearEl('categorySummary');
+
+  rows.forEach(function(r) {
+    var pct = Math.round(r.cnt / maxC * 100);
+    var donePct = Math.round(r.done / r.cnt * 100);
+
+    var bar = el('div', {style:'flex:1;height:4px;background:rgba(0,255,65,0.1);overflow:hidden'},
+      el('div', {style:'height:100%;transition:width 0.5s;width:' + pct + '%;background:#00ff41'})
+    );
+
+    container.appendChild(el('div', {style:'padding:10px 0;border-bottom:1px solid rgba(0,255,65,0.08)'}, [
+      el('div', {style:'display:flex;align-items:center;justify-content:space-between;margin-bottom:6px'}, [
+        el('span', {style:'font-size:12px;font-weight:700;color:#00ff41'}, r.name),
+        el('span', {style:'font-size:10px;color:rgba(0,255,65,0.4)'}, r.cnt + '通 / ' + donePct + '% done'),
+      ]),
+      el('div', {style:'display:flex;align-items:center;gap:12px'}, [
+        bar,
+        el('span', {style:'font-size:10px;min-width:40px;text-align:right;color:rgba(0,255,65,0.6)'}, r.done + '/' + r.cnt),
+      ]),
+    ]));
+  });
+}
+
+function renderFilterOptions() {
+  var cats = query("SELECT DISTINCT category FROM emails WHERE category IS NOT NULL ORDER BY category");
+  var sel = document.getElementById('filterCategory');
+  var cur = sel.value;
+  while (sel.options.length > 1) sel.remove(1);
+  cats.forEach(function(r) {
+    var opt = document.createElement('option');
+    opt.value = r.category; opt.textContent = r.category;
+    sel.appendChild(opt);
+  });
+  sel.value = cur;
+}
+
+function renderJobLog() {
+  var rows = query("SELECT * FROM job_log ORDER BY id DESC LIMIT 20");
+  var types = { classify:'分類', draft:'返信生成', auto_reply:'自動返信' };
+  var colors = { completed:'#00ff41', running:'#ffaa00', failed:'#ff4141' };
+  var tbody = clearEl('logBody');
+  rows.forEach(function(r) {
+    tbody.appendChild(el('tr', null, [
+      el('td', {style:'font-size:10px;color:rgba(0,255,65,0.3)'}, r.created_at || '\u2014'),
+      el('td', {style:'font-size:10px;color:rgba(0,255,65,0.5)'}, types[r.job_type] || r.job_type),
+      el('td', {style:'font-size:10px;font-weight:700;color:' + (colors[r.status] || '#e0e0e0')}, r.status),
+      el('td', {style:'font-size:10px;color:rgba(0,255,65,0.4)'}, r.detail || ''),
+    ]));
+  });
+}
+
+document.addEventListener('DOMContentLoaded', initDB);
+</script>
+
+</body>
+</html>

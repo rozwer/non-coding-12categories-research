@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>請求書突合 デモ</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
+<script>
+tailwind.config={theme:{extend:{
+  fontFamily:{display:['Quicksand','sans-serif'],body:['DM Sans','sans-serif']},
+  colors:{
+    pastel:{bg:'#faf5ff',card:'#ffffff',lavender:'#c4b5fd',mint:'#86efac',peach:'#fdba74',
+            lavDark:'#8b5cf6',mintDark:'#22c55e',peachDark:'#f97316'}
+  }
+}}}
+</script>
+<style>
+body{font-family:'DM Sans',sans-serif;background:#faf5ff;color:#1e1b4b}
+.font-display{font-family:'Quicksand',sans-serif}
+
+.pastel-card{
+  background:#ffffff;
+  border:1px solid rgba(196,181,253,0.3);
+  border-radius:16px;
+  box-shadow:0 2px 12px rgba(139,92,246,0.06);
+  transition:all 0.3s ease;
+}
+.pastel-card:hover{border-color:rgba(196,181,253,0.6);box-shadow:0 4px 24px rgba(139,92,246,0.1)}
+
+.divider{height:1px;background:linear-gradient(90deg,transparent,rgba(196,181,253,0.4),transparent)}
+
+@keyframes fadeUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+.fade-up{opacity:0;animation:fadeUp 0.5s ease-out forwards}
+.fade-up-1{animation-delay:0.1s}.fade-up-2{animation-delay:0.2s}.fade-up-3{animation-delay:0.3s}.fade-up-4{animation-delay:0.4s}
+
+.data-table{border-collapse:collapse;width:100%;font-size:13px}
+.data-table th{
+  text-align:left;padding:10px 14px;font-weight:600;font-size:11px;
+  text-transform:uppercase;letter-spacing:0.06em;
+  color:#8b5cf6;border-bottom:1px solid rgba(196,181,253,0.3);
+  font-family:'DM Sans',sans-serif;
+}
+.data-table td{padding:10px 14px;border-bottom:1px solid rgba(196,181,253,0.1);vertical-align:middle}
+.data-table tr:hover td{background:rgba(196,181,253,0.04)}
+
+.badge{display:inline-flex;align-items:center;padding:2px 10px;border-radius:99px;font-size:11px;font-weight:500}
+.badge-matched{background:rgba(134,239,172,0.2);color:#16a34a;border:1px solid rgba(134,239,172,0.4)}
+.badge-unmatched{background:rgba(253,186,116,0.2);color:#ea580c;border:1px solid rgba(253,186,116,0.4)}
+.badge-pending{background:rgba(196,181,253,0.2);color:#7c3aed;border:1px solid rgba(196,181,253,0.4)}
+.badge-discrepancy{background:rgba(251,146,60,0.15);color:#c2410c;border:1px solid rgba(251,146,60,0.3)}
+
+.pulse-dot{width:8px;height:8px;border-radius:50%;animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.3}}
+
+select.pastel-select{
+  background:rgba(196,181,253,0.08);border:1px solid rgba(196,181,253,0.3);
+  color:#1e1b4b;border-radius:99px;padding:4px 12px;font-size:12px;
+  font-family:'DM Sans',sans-serif;
+}
+</style>
+</head>
+<body class="min-h-screen">
+
+<header class="sticky top-0 z-50 backdrop-blur-xl" style="background:rgba(250,245,255,0.92);border-bottom:1px solid rgba(196,181,253,0.2)">
+  <div class="max-w-6xl mx-auto px-6 py-5 flex items-center justify-between">
+    <div class="flex items-center gap-4">
+      <div class="w-12 h-12 rounded-2xl flex items-center justify-center font-display text-2xl font-bold" style="color:#8b5cf6;border:1px solid rgba(196,181,253,0.5);background:linear-gradient(135deg,rgba(196,181,253,0.2),rgba(134,239,172,0.1))">08</div>
+      <div>
+        <h1 class="text-xl font-display font-bold tracking-wide" style="color:#1e1b4b">請求書突合</h1>
+        <p class="text-xs tracking-widest uppercase mt-0.5" style="color:rgba(139,92,246,0.5)">Invoice Matching &amp; Reconciliation</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-4">
+      <div id="dbStatus" class="flex items-center gap-2 text-xs" style="color:rgba(139,92,246,0.5)">
+        <div class="pulse-dot" style="background:#c4b5fd"></div>
+        <span>DB読み込み中...</span>
+      </div>
+      <span class="text-xs px-4 py-1.5 rounded-full tracking-wider" style="color:#8b5cf6;border:1px solid rgba(196,181,253,0.4);background:rgba(196,181,253,0.1)">invoices.db</span>
+    </div>
+  </div>
+  <nav style="max-width:72rem;margin:0 auto;padding:0 1.5rem;display:flex;align-items:center;gap:2px;padding-bottom:6px;padding-top:2px">
+    <a href="../01_記事作成/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:rgba(139,92,246,0.3);text-decoration:none;border-radius:99px;font-family:DM Sans,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#8b5cf6';this.style.background='rgba(196,181,253,0.15)'" onmouseout="this.style.color='rgba(139,92,246,0.3)';this.style.background='transparent'">01</a>
+    <a href="../02_メール管理/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:rgba(139,92,246,0.3);text-decoration:none;border-radius:99px;font-family:DM Sans,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#8b5cf6';this.style.background='rgba(196,181,253,0.15)'" onmouseout="this.style.color='rgba(139,92,246,0.3)';this.style.background='transparent'">02</a>
+    <a href="../03_データ分析/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:rgba(139,92,246,0.3);text-decoration:none;border-radius:99px;font-family:DM Sans,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#8b5cf6';this.style.background='rgba(196,181,253,0.15)'" onmouseout="this.style.color='rgba(139,92,246,0.3)';this.style.background='transparent'">03</a>
+    <a href="../04_リサーチ/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:rgba(139,92,246,0.3);text-decoration:none;border-radius:99px;font-family:DM Sans,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#8b5cf6';this.style.background='rgba(196,181,253,0.15)'" onmouseout="this.style.color='rgba(139,92,246,0.3)';this.style.background='transparent'">04</a>
+    <a href="../05_プロジェクト管理/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:rgba(139,92,246,0.3);text-decoration:none;border-radius:99px;font-family:DM Sans,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#8b5cf6';this.style.background='rgba(196,181,253,0.15)'" onmouseout="this.style.color='rgba(139,92,246,0.3)';this.style.background='transparent'">05</a>
+    <a href="../06_ファイル整理/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:rgba(139,92,246,0.3);text-decoration:none;border-radius:99px;font-family:DM Sans,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#8b5cf6';this.style.background='rgba(196,181,253,0.15)'" onmouseout="this.style.color='rgba(139,92,246,0.3)';this.style.background='transparent'">06</a>
+    <a href="../07_経費集計/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:rgba(139,92,246,0.3);text-decoration:none;border-radius:99px;font-family:DM Sans,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#8b5cf6';this.style.background='rgba(196,181,253,0.15)'" onmouseout="this.style.color='rgba(139,92,246,0.3)';this.style.background='transparent'">07</a>
+    <a href="../08_請求書突合/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#8b5cf6;text-decoration:none;border-radius:99px;font-family:DM Sans,sans-serif;background:rgba(196,181,253,0.2);border:1px solid rgba(196,181,253,0.5)">08</a>
+    <a href="../09_プレゼン資料/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:rgba(139,92,246,0.3);text-decoration:none;border-radius:99px;font-family:DM Sans,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#8b5cf6';this.style.background='rgba(196,181,253,0.15)'" onmouseout="this.style.color='rgba(139,92,246,0.3)';this.style.background='transparent'">09</a>
+    <a href="../10_議事録作成/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:rgba(139,92,246,0.3);text-decoration:none;border-radius:99px;font-family:DM Sans,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#8b5cf6';this.style.background='rgba(196,181,253,0.15)'" onmouseout="this.style.color='rgba(139,92,246,0.3)';this.style.background='transparent'">10</a>
+    <a href="../11_翻訳/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:rgba(139,92,246,0.3);text-decoration:none;border-radius:99px;font-family:DM Sans,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#8b5cf6';this.style.background='rgba(196,181,253,0.15)'" onmouseout="this.style.color='rgba(139,92,246,0.3)';this.style.background='transparent'">11</a>
+    <a href="../12_レポート生成/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:rgba(139,92,246,0.3);text-decoration:none;border-radius:99px;font-family:DM Sans,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#8b5cf6';this.style.background='rgba(196,181,253,0.15)'" onmouseout="this.style.color='rgba(139,92,246,0.3)';this.style.background='transparent'">12</a>
+  </nav>
+</header>
+
+<main class="max-w-6xl mx-auto px-6 py-10 space-y-12">
+
+  <!-- KPI -->
+  <section class="grid grid-cols-1 sm:grid-cols-4 gap-6">
+    <div class="pastel-card p-6 text-center fade-up fade-up-1">
+      <div class="text-4xl font-display font-bold mb-1" id="kpiInvoices" style="color:#8b5cf6">—</div>
+      <div class="divider my-3"></div>
+      <div class="text-sm tracking-wide" style="color:rgba(139,92,246,0.5)">請求書数</div>
+    </div>
+    <div class="pastel-card p-6 text-center fade-up fade-up-2">
+      <div class="text-4xl font-display font-bold mb-1" id="kpiMatched" style="color:#22c55e">—</div>
+      <div class="divider my-3"></div>
+      <div class="text-sm tracking-wide" style="color:rgba(139,92,246,0.5)">突合完了</div>
+    </div>
+    <div class="pastel-card p-6 text-center fade-up fade-up-3">
+      <div class="text-4xl font-display font-bold mb-1" id="kpiDiscrepancy" style="color:#f97316">—</div>
+      <div class="divider my-3"></div>
+      <div class="text-sm tracking-wide" style="color:rgba(139,92,246,0.5)">差異検出</div>
+    </div>
+    <div class="pastel-card p-6 text-center fade-up fade-up-4">
+      <div class="text-3xl font-display font-bold mb-1" id="kpiRate" style="color:#1e1b4b">—</div>
+      <div class="divider my-3"></div>
+      <div class="text-sm tracking-wide" style="color:rgba(139,92,246,0.5)">突合率</div>
+    </div>
+  </section>
+
+  <!-- Terminal -->
+  <section class="fade-up fade-up-3">
+    <div class="flex items-center gap-3 mb-5">
+      <div class="w-8 h-px" style="background:rgba(196,181,253,0.5)"></div>
+      <h2 class="text-2xl font-display font-bold tracking-wide" style="color:#1e1b4b">Terminal</h2>
+      <span class="text-xs px-3 py-1 rounded-full" style="color:rgba(139,92,246,0.5);border:1px solid rgba(196,181,253,0.3)">ttyd — live shell</span>
+    </div>
+    <div class="pastel-card overflow-hidden" style="height:350px">
+      <iframe src="http://localhost:7708" style="width:100%;height:100%;border:none;background:#1e1b4b"></iframe>
+    </div>
+    <p class="text-xs mt-2" style="color:rgba(139,92,246,0.3)">
+      sqlite3 demos/08_請求書突合/invoices.db でDBを操作できます。
+    </p>
+  </section>
+
+  <!-- Match Results -->
+  <section class="fade-up fade-up-3">
+    <div class="flex items-center gap-3 mb-5">
+      <div class="w-8 h-px" style="background:rgba(196,181,253,0.5)"></div>
+      <h2 class="text-2xl font-display font-bold tracking-wide" style="color:#1e1b4b">突合結果</h2>
+    </div>
+    <div class="pastel-card p-6">
+      <div id="matchSummary"></div>
+    </div>
+  </section>
+
+  <!-- Invoice Table -->
+  <section class="fade-up fade-up-4">
+    <div class="flex items-center justify-between mb-5">
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-px" style="background:rgba(196,181,253,0.5)"></div>
+        <h2 class="text-2xl font-display font-bold tracking-wide" style="color:#1e1b4b">請求書一覧</h2>
+      </div>
+      <select id="filterStatus" onchange="renderInvoices()" class="pastel-select">
+        <option value="">全ステータス</option><option value="matched">突合済み</option><option value="unmatched">未突合</option><option value="pending">処理中</option>
+      </select>
+    </div>
+    <div class="pastel-card overflow-hidden">
+      <div style="max-height:500px;overflow-y:auto">
+        <table class="data-table">
+          <thead><tr>
+            <th>請求書No</th><th>取引先</th><th style="text-align:right">金額</th><th>日付</th><th>ステータス</th>
+          </tr></thead>
+          <tbody id="invoiceBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- PO Table -->
+  <section class="fade-up fade-up-4">
+    <div class="flex items-center gap-3 mb-5">
+      <div class="w-8 h-px" style="background:rgba(196,181,253,0.5)"></div>
+      <h2 class="text-2xl font-display font-bold tracking-wide" style="color:#1e1b4b">発注書一覧</h2>
+    </div>
+    <div class="pastel-card overflow-hidden">
+      <div style="max-height:400px;overflow-y:auto">
+        <table class="data-table">
+          <thead><tr>
+            <th>発注No</th><th>取引先</th><th style="text-align:right">金額</th><th>日付</th>
+          </tr></thead>
+          <tbody id="poBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Job Log -->
+  <section class="fade-up fade-up-4">
+    <div class="flex items-center gap-3 mb-5">
+      <div class="w-8 h-px" style="background:rgba(196,181,253,0.5)"></div>
+      <h2 class="text-xl font-display font-bold tracking-wide" style="color:#1e1b4b">操作ログ</h2>
+    </div>
+    <div class="pastel-card overflow-hidden">
+      <div style="max-height:200px;overflow-y:auto">
+        <table class="data-table">
+          <thead><tr><th style="width:160px">日時</th><th style="width:80px">種別</th><th style="width:80px">状態</th><th>詳細</th></tr></thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer style="border-top:1px solid rgba(196,181,253,0.2)" class="mt-12">
+  <div class="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between text-xs" style="color:rgba(139,92,246,0.3)">
+    <span>Powered by Claude Code + SQLite</span>
+    <span id="lastUpdated">—</span>
+  </div>
+</footer>
+
+<script>
+var db = null;
+
+function el(tag, attrs, children) {
+  var e = document.createElement(tag);
+  if (attrs) Object.keys(attrs).forEach(function(k) {
+    if (k === 'class') e.className = attrs[k];
+    else if (k === 'style') e.setAttribute('style', attrs[k]);
+    else e.setAttribute(k, attrs[k]);
+  });
+  if (children) {
+    if (typeof children === 'string') e.textContent = children;
+    else if (Array.isArray(children)) children.forEach(function(c) { if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    else e.appendChild(children);
+  }
+  return e;
+}
+function clearEl(id) { var e = document.getElementById(id); while (e.firstChild) e.removeChild(e.firstChild); return e; }
+
+async function initDB() {
+  try {
+    var SQL = await initSqlJs({ locateFile: function(f) { return 'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/' + f; } });
+    var resp = await fetch('./invoices.db');
+    if (!resp.ok) throw new Error('DB fetch failed: ' + resp.status);
+    var buf = await resp.arrayBuffer();
+    db = new SQL.Database(new Uint8Array(buf));
+    var st = document.getElementById('dbStatus');
+    st.textContent = '';
+    st.appendChild(el('div', {class:'pulse-dot', style:'background:#22c55e'}));
+    st.appendChild(el('span', null, 'DB接続済み'));
+    refreshAll();
+  } catch (e) {
+    var st = document.getElementById('dbStatus');
+    st.textContent = '';
+    st.appendChild(el('div', {class:'pulse-dot', style:'background:#ef4444'}));
+    st.appendChild(el('span', null, 'エラー: ' + e.message));
+  }
+}
+
+function query(sql, params) {
+  var stmt = db.prepare(sql);
+  if (params) stmt.bind(params);
+  var rows = [];
+  while (stmt.step()) rows.push(stmt.getAsObject());
+  stmt.free();
+  return rows;
+}
+
+function refreshAll() {
+  renderKPI(); renderInvoices(); renderPOs(); renderMatchSummary(); renderJobLog();
+  document.getElementById('lastUpdated').textContent = '最終更新: ' + new Date().toLocaleTimeString('ja-JP');
+}
+
+function renderKPI() {
+  var totalInv = query("SELECT count(*) as c FROM invoices")[0].c;
+  var matched = query("SELECT count(*) as c FROM match_results WHERE status='matched'")[0].c;
+  var disc = query("SELECT count(*) as c FROM match_results WHERE status='discrepancy'")[0].c;
+  var rate = totalInv > 0 ? Math.round(query("SELECT count(*) as c FROM match_results")[0].c / totalInv * 100) : 0;
+  document.getElementById('kpiInvoices').textContent = totalInv;
+  document.getElementById('kpiMatched').textContent = matched;
+  document.getElementById('kpiDiscrepancy').textContent = disc;
+  document.getElementById('kpiRate').textContent = rate + '%';
+}
+
+function renderInvoices() {
+  var sf = document.getElementById('filterStatus').value;
+  var sql = "SELECT * FROM invoices WHERE 1=1";
+  var params = [];
+  if (sf) { sql += " AND status = ?"; params.push(sf); }
+  sql += " ORDER BY date DESC";
+  var rows = query(sql, params.length ? params : undefined);
+  var tbody = clearEl('invoiceBody');
+
+  if (!rows.length) {
+    tbody.appendChild(el('tr', null, el('td', {colspan:'5', style:'text-align:center;padding:32px;color:rgba(139,92,246,0.3)'}, '該当データなし')));
+    return;
+  }
+
+  var badgeClass = {matched:'badge-matched',unmatched:'badge-unmatched',pending:'badge-pending'};
+  var badgeLabel = {matched:'突合済み',unmatched:'未突合',pending:'処理中'};
+  rows.forEach(function(r) {
+    tbody.appendChild(el('tr', null, [
+      el('td', {style:'font-size:12px;font-weight:500;color:#8b5cf6'}, r.invoice_no),
+      el('td', {style:'color:#1e1b4b'}, r.vendor),
+      el('td', {style:'text-align:right;font-size:12px;color:#1e1b4b'}, '\u00a5' + r.amount.toLocaleString()),
+      el('td', {style:'font-size:12px;color:rgba(30,27,75,0.5)'}, r.date),
+      el('td', null, el('span', {class:'badge ' + (badgeClass[r.status]||'badge-pending')}, badgeLabel[r.status]||r.status)),
+    ]));
+  });
+}
+
+function renderPOs() {
+  var rows = query("SELECT * FROM purchase_orders ORDER BY date DESC");
+  var tbody = clearEl('poBody');
+  rows.forEach(function(r) {
+    tbody.appendChild(el('tr', null, [
+      el('td', {style:'font-size:12px;font-weight:500;color:#8b5cf6'}, r.po_no),
+      el('td', {style:'color:#1e1b4b'}, r.vendor),
+      el('td', {style:'text-align:right;font-size:12px;color:#1e1b4b'}, '\u00a5' + r.amount.toLocaleString()),
+      el('td', {style:'font-size:12px;color:rgba(30,27,75,0.5)'}, r.date),
+    ]));
+  });
+}
+
+function renderMatchSummary() {
+  var rows = query(
+    "SELECT m.id, i.invoice_no, i.vendor, i.amount as inv_amt, p.po_no, p.amount as po_amt, m.amount_diff, m.status, m.checked_at " +
+    "FROM match_results m JOIN invoices i ON m.invoice_id=i.id JOIN purchase_orders p ON m.po_id=p.id ORDER BY m.checked_at DESC"
+  );
+  var container = clearEl('matchSummary');
+
+  rows.forEach(function(r) {
+    var isOk = r.status === 'matched';
+    var diffText = r.amount_diff === 0 ? '差異なし' : '\u00a5' + Math.abs(r.amount_diff).toLocaleString() + ' の差異';
+    var statusBadge = isOk
+      ? el('span', {class:'badge badge-matched'}, '一致')
+      : el('span', {class:'badge badge-discrepancy'}, '差異あり');
+
+    container.appendChild(el('div', {style:'padding:12px 0;border-bottom:1px solid rgba(196,181,253,0.1)'}, [
+      el('div', {style:'display:flex;align-items:center;justify-content:space-between;margin-bottom:4px'}, [
+        el('div', {style:'display:flex;align-items:center;gap:8px'}, [
+          el('span', {style:'font-size:13px;font-weight:600;color:#1e1b4b'}, r.invoice_no + ' \u2194 ' + r.po_no),
+          statusBadge,
+        ]),
+        el('span', {style:'font-size:12px;color:rgba(30,27,75,0.4)'}, r.checked_at),
+      ]),
+      el('div', {style:'display:flex;align-items:center;gap:16px;font-size:12px;color:rgba(30,27,75,0.5)'}, [
+        el('span', null, r.vendor),
+        el('span', null, '請求: \u00a5' + r.inv_amt.toLocaleString()),
+        el('span', null, '発注: \u00a5' + r.po_amt.toLocaleString()),
+        el('span', {style:'color:' + (isOk ? '#22c55e' : '#f97316') + ';font-weight:500'}, diffText),
+      ]),
+    ]));
+  });
+}
+
+function renderJobLog() {
+  var rows = query("SELECT * FROM job_log ORDER BY id DESC LIMIT 20");
+  var types = {import:'取込',match:'突合',review:'確認',export:'出力'};
+  var colors = {completed:'#22c55e',running:'#8b5cf6',failed:'#ef4444'};
+  var tbody = clearEl('logBody');
+  rows.forEach(function(r) {
+    tbody.appendChild(el('tr', null, [
+      el('td', {style:'font-size:12px;color:rgba(30,27,75,0.3)'}, r.created_at || '\u2014'),
+      el('td', {style:'font-size:12px;color:rgba(139,92,246,0.6)'}, types[r.job_type] || r.job_type),
+      el('td', {style:'font-size:12px;font-weight:500;color:' + (colors[r.status] || '#1e1b4b')}, r.status),
+      el('td', {style:'font-size:12px;color:rgba(30,27,75,0.5)'}, r.detail || ''),
+    ]));
+  });
+}
+
+document.addEventListener('DOMContentLoaded', initDB);
+</script>
+
+</body>
+</html>

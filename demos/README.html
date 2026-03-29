@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>非コーディング12カテゴリ デモポータル</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Montserrat:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Montserrat',sans-serif;background:#1a1815;color:#fdf8ec;min-height:100vh}
+
+.header{
+  text-align:center;padding:60px 20px 40px;
+  border-bottom:1px solid rgba(212,175,55,0.15);
+}
+.header h1{
+  font-family:'Cormorant Garamond',serif;font-size:42px;font-weight:700;
+  letter-spacing:0.04em;
+  background:linear-gradient(90deg,#c49a2c,#e8c872,#c49a2c);
+  background-size:200% 100%;
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  animation:shimmer 3s ease-in-out infinite;
+}
+.header p{margin-top:12px;font-size:13px;letter-spacing:0.08em;color:rgba(212,175,55,0.4);text-transform:uppercase}
+@keyframes shimmer{0%,100%{background-position:200% 0}50%{background-position:-200% 0}}
+
+.grid{
+  max-width:1100px;margin:0 auto;padding:40px 20px 60px;
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:20px;
+}
+
+.card{
+  display:block;text-decoration:none;color:#fdf8ec;
+  background:linear-gradient(135deg,rgba(212,175,55,0.04),rgba(26,24,21,0.95));
+  border:1px solid rgba(212,175,55,0.12);
+  border-radius:12px;padding:24px;
+  transition:all 0.3s ease;position:relative;overflow:hidden;
+}
+.card:hover{
+  border-color:rgba(212,175,55,0.3);
+  box-shadow:0 4px 24px rgba(212,175,55,0.08);
+  transform:translateY(-3px);
+}
+
+.card-num{
+  font-family:'Cormorant Garamond',serif;font-size:32px;font-weight:700;
+  color:rgba(212,175,55,0.2);position:absolute;top:16px;right:20px;
+}
+
+.card-accent{width:40px;height:4px;border-radius:2px;margin-bottom:16px}
+
+.card-title{font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:600;margin-bottom:6px;color:#f5edd4}
+.card-sub{font-size:11px;letter-spacing:0.06em;color:rgba(212,175,55,0.4);text-transform:uppercase;margin-bottom:16px}
+
+.card-db{
+  display:inline-flex;align-items:center;gap:6px;
+  font-size:11px;padding:4px 12px;border-radius:4px;
+  color:rgba(212,175,55,0.5);border:1px solid rgba(212,175,55,0.15);
+  background:rgba(212,175,55,0.04);
+}
+
+.card-db-dot{width:6px;height:6px;border-radius:50%;display:inline-block}
+
+.footer{
+  text-align:center;padding:24px;font-size:11px;
+  color:rgba(212,175,55,0.2);border-top:1px solid rgba(212,175,55,0.08);
+}
+
+@keyframes fadeUp{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+.card{opacity:0;animation:fadeUp 0.4s ease-out forwards}
+.card:nth-child(1){animation-delay:0.03s}.card:nth-child(2){animation-delay:0.06s}
+.card:nth-child(3){animation-delay:0.09s}.card:nth-child(4){animation-delay:0.12s}
+.card:nth-child(5){animation-delay:0.15s}.card:nth-child(6){animation-delay:0.18s}
+.card:nth-child(7){animation-delay:0.21s}.card:nth-child(8){animation-delay:0.24s}
+.card:nth-child(9){animation-delay:0.27s}.card:nth-child(10){animation-delay:0.30s}
+.card:nth-child(11){animation-delay:0.33s}.card:nth-child(12){animation-delay:0.36s}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>非コーディング 12カテゴリ</h1>
+  <p>SQLite + sql.js Interactive Dashboard Collection</p>
+</div>
+
+<div class="grid" id="grid"></div>
+
+<div class="footer">Powered by Claude Code + SQLite + ttyd</div>
+
+<script>
+function el(tag, attrs, children) {
+  var e = document.createElement(tag);
+  if (attrs) Object.keys(attrs).forEach(function(k) {
+    if (k === 'class') e.className = attrs[k];
+    else if (k === 'style') e.setAttribute('style', attrs[k]);
+    else e.setAttribute(k, attrs[k]);
+  });
+  if (children) {
+    if (typeof children === 'string') e.textContent = children;
+    else if (Array.isArray(children)) children.forEach(function(c) { if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    else e.appendChild(children);
+  }
+  return e;
+}
+
+var categories = [
+  {num:'01', name:'記事作成',       en:'Article Writing',        db:'articles.db',      color:'#6c5ce7'},
+  {num:'02', name:'メール管理',     en:'Email Management',       db:'emails.db',        color:'#00b894'},
+  {num:'03', name:'データ分析',     en:'Data Analysis',          db:'analysis.db',      color:'#0984e3'},
+  {num:'04', name:'リサーチ',       en:'Research',               db:'research.db',      color:'#e17055'},
+  {num:'05', name:'プロジェクト管理', en:'Project Management',   db:'projects.db',      color:'#fdcb6e'},
+  {num:'06', name:'ファイル整理',   en:'File Organization',      db:'files.db',         color:'#00cec9'},
+  {num:'07', name:'経費集計',       en:'Expense Aggregation',    db:'expenses.db',      color:'#d4af37'},
+  {num:'08', name:'請求書突合',     en:'Invoice Reconciliation', db:'invoices.db',      color:'#e84393'},
+  {num:'09', name:'プレゼン資料',   en:'Presentation Materials', db:'presentations.db', color:'#a29bfe'},
+  {num:'10', name:'議事録作成',     en:'Meeting Minutes',        db:'minutes.db',       color:'#55efc4'},
+  {num:'11', name:'翻訳',           en:'Translation',            db:'translations.db',  color:'#ff6b6b'},
+  {num:'12', name:'レポート生成',   en:'Report Generation',      db:'reports.db',       color:'#e41e31'},
+];
+
+var grid = document.getElementById('grid');
+categories.forEach(function(c) {
+  var dot = el('span', {class:'card-db-dot', style:'background:' + c.color});
+  var dbSpan = el('span', {class:'card-db', style:'color:' + c.color + ';border-color:' + c.color + '40'}, [dot, c.db]);
+
+  var card = el('a', {class:'card', href: c.num + '_' + c.name + '/index.html'}, [
+    el('div', {class:'card-num'}, c.num),
+    el('div', {class:'card-accent', style:'background:' + c.color}),
+    el('div', {class:'card-title'}, c.name),
+    el('div', {class:'card-sub'}, c.en),
+    dbSpan,
+  ]);
+  grid.appendChild(card);
+});
+</script>
+
+</body>
+</html>

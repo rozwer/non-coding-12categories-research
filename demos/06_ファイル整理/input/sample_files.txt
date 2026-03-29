@@ -1,0 +1,23 @@
+# このファイルはデモ用のダミーファイル一覧です
+# 実際のデモでは、以下のファイルをダミー生成してから整理させます
+
+IMG_20250115_143022.jpg
+IMG_20250203_091544.jpg
+IMG_20250203_091601.jpg
+スクリーンショット 2025-02-14 10.33.45.png
+スクリーンショット 2025-03-01 15.22.11.png
+請求書_田中商事_202501.pdf
+請求書_tanaka_2月分.pdf
+invoice_yamamoto_march.pdf
+見積書_ABC工業.xlsx
+見積書_DEF_20250301.xlsx
+会議メモ.docx
+mtg_notes_0215.docx
+2025年度予算案_v2_final_最終版.xlsx
+予算案_v3_本当の最終版.xlsx
+名刺_佐藤太郎_株式会社サンプル.jpg
+meishi_tanaka.jpg
+契約書ドラフト(修正済み).docx
+contract_draft_rev3.docx
+社内報_2025春号.pdf
+newsletter_2025spring_draft.pdf

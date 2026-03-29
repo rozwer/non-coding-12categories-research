@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>プレゼン資料 デモ</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
+<script>
+tailwind.config={theme:{extend:{
+  fontFamily:{display:['Bebas Neue','sans-serif'],body:['Outfit','sans-serif']},
+  colors:{
+    neon:{bg:'#0f0f0f',card:'#1a1a1a',blue:'#0ea5e9',pink:'#ec4899',lime:'#84cc16',
+          blueDark:'#0284c7',pinkDark:'#db2777',limeDark:'#65a30d'}
+  }
+}}}
+</script>
+<style>
+body{font-family:'Outfit',sans-serif;background:#0f0f0f;color:#f5f5f5}
+.font-display{font-family:'Bebas Neue',sans-serif}
+
+.neon-card{
+  background:linear-gradient(135deg,rgba(14,165,233,0.04),rgba(15,15,15,0.95));
+  border:1px solid rgba(14,165,233,0.15);
+  border-radius:12px;
+  transition:all 0.3s ease;
+}
+.neon-card:hover{border-color:rgba(14,165,233,0.4);box-shadow:0 0 24px rgba(14,165,233,0.08)}
+
+.neon-glow{text-shadow:0 0 20px rgba(14,165,233,0.4),0 0 40px rgba(14,165,233,0.2)}
+
+.divider{height:1px;background:linear-gradient(90deg,transparent,rgba(14,165,233,0.3),rgba(236,72,153,0.3),transparent)}
+
+@keyframes fadeUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+.fade-up{opacity:0;animation:fadeUp 0.5s ease-out forwards}
+.fade-up-1{animation-delay:0.1s}.fade-up-2{animation-delay:0.2s}.fade-up-3{animation-delay:0.3s}.fade-up-4{animation-delay:0.4s}
+
+.data-table{border-collapse:collapse;width:100%;font-size:13px}
+.data-table th{
+  text-align:left;padding:10px 14px;font-weight:600;font-size:11px;
+  text-transform:uppercase;letter-spacing:0.1em;
+  color:#0ea5e9;border-bottom:1px solid rgba(14,165,233,0.2);
+  font-family:'Outfit',sans-serif;
+}
+.data-table td{padding:10px 14px;border-bottom:1px solid rgba(255,255,255,0.04);vertical-align:middle}
+.data-table tr:hover td{background:rgba(14,165,233,0.03)}
+
+.badge{display:inline-flex;align-items:center;padding:2px 10px;border-radius:4px;font-size:11px;font-weight:500}
+.badge-completed{background:rgba(132,204,22,0.1);color:#84cc16;border:1px solid rgba(132,204,22,0.3)}
+.badge-progress{background:rgba(14,165,233,0.1);color:#0ea5e9;border:1px solid rgba(14,165,233,0.3)}
+.badge-draft{background:rgba(236,72,153,0.1);color:#ec4899;border:1px solid rgba(236,72,153,0.3)}
+
+.pulse-dot{width:8px;height:8px;border-radius:50%;animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.3}}
+
+.slide-type{display:inline-flex;align-items:center;padding:1px 8px;border-radius:3px;font-size:10px;font-weight:500;text-transform:uppercase;letter-spacing:0.05em}
+
+select.neon-select{
+  background:rgba(14,165,233,0.06);border:1px solid rgba(14,165,233,0.2);
+  color:#f5f5f5;border-radius:6px;padding:4px 8px;font-size:12px;
+  font-family:'Outfit',sans-serif;
+}
+select.neon-select option{background:#0f0f0f;color:#f5f5f5}
+</style>
+</head>
+<body class="min-h-screen">
+
+<header class="sticky top-0 z-50 backdrop-blur-xl" style="background:rgba(15,15,15,0.92);border-bottom:1px solid rgba(14,165,233,0.15)">
+  <div class="max-w-6xl mx-auto px-6 py-5 flex items-center justify-between">
+    <div class="flex items-center gap-4">
+      <div class="w-12 h-12 rounded-lg flex items-center justify-center font-display text-3xl" style="color:#0ea5e9;border:1px solid rgba(14,165,233,0.4);background:linear-gradient(135deg,rgba(14,165,233,0.15),rgba(236,72,153,0.05))">09</div>
+      <div>
+        <h1 class="text-2xl font-display tracking-widest neon-glow" style="color:#0ea5e9">PRESENTATION BUILDER</h1>
+        <p class="text-xs tracking-widest uppercase mt-0.5" style="color:rgba(236,72,153,0.5)">Slide Generation &amp; Management</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-4">
+      <div id="dbStatus" class="flex items-center gap-2 text-xs" style="color:rgba(14,165,233,0.5)">
+        <div class="pulse-dot" style="background:#0ea5e9"></div>
+        <span>DB読み込み中...</span>
+      </div>
+      <span class="text-xs px-4 py-1.5 rounded tracking-wider font-display" style="color:#ec4899;border:1px solid rgba(236,72,153,0.3);background:rgba(236,72,153,0.06)">presentations.db</span>
+    </div>
+  </div>
+  <nav style="max-width:72rem;margin:0 auto;padding:0 1.5rem;display:flex;align-items:center;gap:2px;padding-bottom:6px;padding-top:2px">
+    <a href="../01_記事作成/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:rgba(14,165,233,0.3);text-decoration:none;border-radius:4px;font-family:Outfit,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#0ea5e9';this.style.background='rgba(14,165,233,0.1)'" onmouseout="this.style.color='rgba(14,165,233,0.3)';this.style.background='transparent'">01</a>
+    <a href="../02_メール管理/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:rgba(14,165,233,0.3);text-decoration:none;border-radius:4px;font-family:Outfit,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#0ea5e9';this.style.background='rgba(14,165,233,0.1)'" onmouseout="this.style.color='rgba(14,165,233,0.3)';this.style.background='transparent'">02</a>
+    <a href="../03_データ分析/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:rgba(14,165,233,0.3);text-decoration:none;border-radius:4px;font-family:Outfit,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#0ea5e9';this.style.background='rgba(14,165,233,0.1)'" onmouseout="this.style.color='rgba(14,165,233,0.3)';this.style.background='transparent'">03</a>
+    <a href="../04_リサーチ/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:rgba(14,165,233,0.3);text-decoration:none;border-radius:4px;font-family:Outfit,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#0ea5e9';this.style.background='rgba(14,165,233,0.1)'" onmouseout="this.style.color='rgba(14,165,233,0.3)';this.style.background='transparent'">04</a>
+    <a href="../05_プロジェクト管理/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:rgba(14,165,233,0.3);text-decoration:none;border-radius:4px;font-family:Outfit,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#0ea5e9';this.style.background='rgba(14,165,233,0.1)'" onmouseout="this.style.color='rgba(14,165,233,0.3)';this.style.background='transparent'">05</a>
+    <a href="../06_ファイル整理/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:rgba(14,165,233,0.3);text-decoration:none;border-radius:4px;font-family:Outfit,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#0ea5e9';this.style.background='rgba(14,165,233,0.1)'" onmouseout="this.style.color='rgba(14,165,233,0.3)';this.style.background='transparent'">06</a>
+    <a href="../07_経費集計/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:rgba(14,165,233,0.3);text-decoration:none;border-radius:4px;font-family:Outfit,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#0ea5e9';this.style.background='rgba(14,165,233,0.1)'" onmouseout="this.style.color='rgba(14,165,233,0.3)';this.style.background='transparent'">07</a>
+    <a href="../08_請求書突合/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:rgba(14,165,233,0.3);text-decoration:none;border-radius:4px;font-family:Outfit,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#0ea5e9';this.style.background='rgba(14,165,233,0.1)'" onmouseout="this.style.color='rgba(14,165,233,0.3)';this.style.background='transparent'">08</a>
+    <a href="../09_プレゼン資料/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#0ea5e9;text-decoration:none;border-radius:4px;font-family:Outfit,sans-serif;background:rgba(14,165,233,0.15);border:1px solid rgba(14,165,233,0.4);box-shadow:0 0 8px rgba(14,165,233,0.2)">09</a>
+    <a href="../10_議事録作成/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:rgba(14,165,233,0.3);text-decoration:none;border-radius:4px;font-family:Outfit,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#0ea5e9';this.style.background='rgba(14,165,233,0.1)'" onmouseout="this.style.color='rgba(14,165,233,0.3)';this.style.background='transparent'">10</a>
+    <a href="../11_翻訳/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:rgba(14,165,233,0.3);text-decoration:none;border-radius:4px;font-family:Outfit,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#0ea5e9';this.style.background='rgba(14,165,233,0.1)'" onmouseout="this.style.color='rgba(14,165,233,0.3)';this.style.background='transparent'">11</a>
+    <a href="../12_レポート生成/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:rgba(14,165,233,0.3);text-decoration:none;border-radius:4px;font-family:Outfit,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#0ea5e9';this.style.background='rgba(14,165,233,0.1)'" onmouseout="this.style.color='rgba(14,165,233,0.3)';this.style.background='transparent'">12</a>
+  </nav>
+</header>
+
+<main class="max-w-6xl mx-auto px-6 py-10 space-y-12">
+
+  <!-- KPI -->
+  <section class="grid grid-cols-1 sm:grid-cols-4 gap-6">
+    <div class="neon-card p-6 text-center fade-up fade-up-1">
+      <div class="text-5xl font-display mb-1 neon-glow" id="kpiPres" style="color:#0ea5e9">—</div>
+      <div class="divider my-3"></div>
+      <div class="text-sm tracking-wider uppercase" style="color:rgba(14,165,233,0.4)">プレゼン数</div>
+    </div>
+    <div class="neon-card p-6 text-center fade-up fade-up-2">
+      <div class="text-5xl font-display mb-1" id="kpiSlides" style="color:#ec4899">—</div>
+      <div class="divider my-3"></div>
+      <div class="text-sm tracking-wider uppercase" style="color:rgba(236,72,153,0.4)">総スライド数</div>
+    </div>
+    <div class="neon-card p-6 text-center fade-up fade-up-3">
+      <div class="text-5xl font-display mb-1" id="kpiGenerated" style="color:#84cc16">—</div>
+      <div class="divider my-3"></div>
+      <div class="text-sm tracking-wider uppercase" style="color:rgba(132,204,22,0.4)">生成済み</div>
+    </div>
+    <div class="neon-card p-6 text-center fade-up fade-up-4">
+      <div class="text-5xl font-display mb-1" id="kpiTemplates" style="color:#f5f5f5">—</div>
+      <div class="divider my-3"></div>
+      <div class="text-sm tracking-wider uppercase" style="color:rgba(255,255,255,0.3)">テンプレート数</div>
+    </div>
+  </section>
+
+  <!-- Terminal -->
+  <section class="fade-up fade-up-3">
+    <div class="flex items-center gap-3 mb-5">
+      <div class="w-8 h-px" style="background:rgba(14,165,233,0.5)"></div>
+      <h2 class="text-3xl font-display tracking-widest neon-glow" style="color:#0ea5e9">TERMINAL</h2>
+      <span class="text-xs px-3 py-1 rounded" style="color:rgba(236,72,153,0.5);border:1px solid rgba(236,72,153,0.2)">ttyd — live shell</span>
+    </div>
+    <div class="neon-card overflow-hidden" style="height:350px">
+      <iframe src="http://localhost:7709" style="width:100%;height:100%;border:none;background:#000"></iframe>
+    </div>
+    <p class="text-xs mt-2" style="color:rgba(14,165,233,0.25)">
+      sqlite3 demos/09_プレゼン資料/presentations.db でDBを操作できます。
+    </p>
+  </section>
+
+  <!-- Presentations -->
+  <section class="fade-up fade-up-3">
+    <div class="flex items-center justify-between mb-5">
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-px" style="background:rgba(236,72,153,0.5)"></div>
+        <h2 class="text-3xl font-display tracking-widest" style="color:#ec4899">PRESENTATIONS</h2>
+      </div>
+      <select id="filterStatus" onchange="renderPresentations()" class="neon-select">
+        <option value="">ALL</option><option value="completed">完了</option><option value="in_progress">作成中</option><option value="draft">ドラフト</option>
+      </select>
+    </div>
+    <div id="presCards" class="grid grid-cols-1 md:grid-cols-2 gap-6"></div>
+  </section>
+
+  <!-- Slides -->
+  <section class="fade-up fade-up-4">
+    <div class="flex items-center gap-3 mb-5">
+      <div class="w-8 h-px" style="background:rgba(132,204,22,0.5)"></div>
+      <h2 class="text-3xl font-display tracking-widest" style="color:#84cc16">ALL SLIDES</h2>
+    </div>
+    <div class="neon-card overflow-hidden">
+      <div style="max-height:500px;overflow-y:auto">
+        <table class="data-table">
+          <thead><tr>
+            <th>#</th><th>プレゼン</th><th>スライドタイトル</th><th>コンテンツ</th><th>ノート</th>
+          </tr></thead>
+          <tbody id="slideBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Job Log -->
+  <section class="fade-up fade-up-4">
+    <div class="flex items-center gap-3 mb-5">
+      <div class="w-8 h-px" style="background:rgba(14,165,233,0.5)"></div>
+      <h2 class="text-2xl font-display tracking-widest" style="color:rgba(14,165,233,0.6)">LOG</h2>
+    </div>
+    <div class="neon-card overflow-hidden">
+      <div style="max-height:200px;overflow-y:auto">
+        <table class="data-table">
+          <thead><tr><th style="width:160px">日時</th><th style="width:80px">種別</th><th style="width:80px">状態</th><th>詳細</th></tr></thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer style="border-top:1px solid rgba(14,165,233,0.1)" class="mt-12">
+  <div class="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between text-xs" style="color:rgba(14,165,233,0.25)">
+    <span>Powered by Claude Code + SQLite</span>
+    <span id="lastUpdated">—</span>
+  </div>
+</footer>
+
+<script>
+var db = null;
+
+function el(tag, attrs, children) {
+  var e = document.createElement(tag);
+  if (attrs) Object.keys(attrs).forEach(function(k) {
+    if (k === 'class') e.className = attrs[k];
+    else if (k === 'style') e.setAttribute('style', attrs[k]);
+    else e.setAttribute(k, attrs[k]);
+  });
+  if (children) {
+    if (typeof children === 'string') e.textContent = children;
+    else if (Array.isArray(children)) children.forEach(function(c) { if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    else e.appendChild(children);
+  }
+  return e;
+}
+function clearEl(id) { var e = document.getElementById(id); while (e.firstChild) e.removeChild(e.firstChild); return e; }
+
+async function initDB() {
+  try {
+    var SQL = await initSqlJs({ locateFile: function(f) { return 'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/' + f; } });
+    var resp = await fetch('./presentations.db');
+    if (!resp.ok) throw new Error('DB fetch failed: ' + resp.status);
+    var buf = await resp.arrayBuffer();
+    db = new SQL.Database(new Uint8Array(buf));
+    var st = document.getElementById('dbStatus');
+    st.textContent = '';
+    st.appendChild(el('div', {class:'pulse-dot', style:'background:#84cc16'}));
+    st.appendChild(el('span', null, 'DB接続済み'));
+    refreshAll();
+  } catch (e) {
+    var st = document.getElementById('dbStatus');
+    st.textContent = '';
+    st.appendChild(el('div', {class:'pulse-dot', style:'background:#ef4444'}));
+    st.appendChild(el('span', null, 'エラー: ' + e.message));
+  }
+}
+
+function query(sql, params) {
+  var stmt = db.prepare(sql);
+  if (params) stmt.bind(params);
+  var rows = [];
+  while (stmt.step()) rows.push(stmt.getAsObject());
+  stmt.free();
+  return rows;
+}
+
+function refreshAll() {
+  renderKPI(); renderPresentations(); renderSlides(); renderJobLog();
+  document.getElementById('lastUpdated').textContent = '最終更新: ' + new Date().toLocaleTimeString('ja-JP');
+}
+
+function renderKPI() {
+  var totalP = query("SELECT count(*) as c FROM presentations")[0].c;
+  var totalS = query("SELECT count(*) as c FROM slides")[0].c;
+  var gen = query("SELECT count(*) as c FROM presentations WHERE status='completed'")[0].c;
+  var themes = query("SELECT count(DISTINCT theme) as c FROM presentations")[0].c;
+  document.getElementById('kpiPres').textContent = totalP;
+  document.getElementById('kpiSlides').textContent = totalS;
+  document.getElementById('kpiGenerated').textContent = gen;
+  document.getElementById('kpiTemplates').textContent = themes;
+}
+
+function renderPresentations() {
+  var sf = document.getElementById('filterStatus').value;
+  var sql = "SELECT * FROM presentations WHERE 1=1";
+  var params = [];
+  if (sf) { sql += " AND status = ?"; params.push(sf); }
+  sql += " ORDER BY created_at DESC";
+  var rows = query(sql, params.length ? params : undefined);
+  var container = clearEl('presCards');
+
+  var statusColors = {completed:'#84cc16',in_progress:'#0ea5e9',draft:'#ec4899'};
+  var statusLabels = {completed:'完了',in_progress:'作成中',draft:'ドラフト'};
+  var badgeClasses = {completed:'badge-completed',in_progress:'badge-progress',draft:'badge-draft'};
+
+  rows.forEach(function(r) {
+    var slides = query("SELECT count(*) as c FROM slides WHERE pres_id=?", [r.id])[0].c;
+    var card = el('div', {class:'neon-card p-6'}, [
+      el('div', {style:'display:flex;align-items:center;justify-content:space-between;margin-bottom:12px'}, [
+        el('h3', {style:'font-size:16px;font-weight:600;color:#f5f5f5'}, r.title),
+        el('span', {class:'badge ' + (badgeClasses[r.status]||'badge-draft')}, statusLabels[r.status]||r.status),
+      ]),
+      el('div', {style:'display:flex;gap:16px;font-size:12px;color:rgba(255,255,255,0.4)'}, [
+        el('span', null, 'テーマ: ' + r.theme),
+        el('span', null, slides + ' slides'),
+        el('span', null, r.format.toUpperCase()),
+      ]),
+      el('div', {style:'margin-top:12px;height:4px;background:rgba(255,255,255,0.05);border-radius:2px;overflow:hidden'},
+        el('div', {style:'height:100%;width:' + (r.status==='completed'?'100':r.status==='in_progress'?'60':'20') + '%;background:linear-gradient(90deg,' + (statusColors[r.status]||'#ec4899') + ',transparent);border-radius:2px'})
+      ),
+      el('div', {style:'margin-top:8px;font-size:11px;color:rgba(255,255,255,0.25)'}, r.created_at),
+    ]);
+    container.appendChild(card);
+  });
+}
+
+function renderSlides() {
+  var rows = query(
+    "SELECT s.*, p.title as pres_title FROM slides s JOIN presentations p ON s.pres_id=p.id ORDER BY s.pres_id, s.slide_no"
+  );
+  var tbody = clearEl('slideBody');
+
+  var typeColors = {title:'#0ea5e9',bullet_points:'#ec4899',chart:'#84cc16',table:'#f59e0b',image_text:'#8b5cf6',timeline:'#06b6d4',code:'#22d3ee'};
+
+  rows.forEach(function(r) {
+    var typeColor = typeColors[r.content_type] || '#f5f5f5';
+    tbody.appendChild(el('tr', null, [
+      el('td', {style:'font-size:12px;font-weight:600;color:' + typeColor}, String(r.slide_no)),
+      el('td', {style:'font-size:12px;color:rgba(255,255,255,0.4)'}, r.pres_title),
+      el('td', {style:'color:#f5f5f5;font-weight:500'}, r.title),
+      el('td', null, el('span', {class:'slide-type', style:'background:' + typeColor + '15;color:' + typeColor + ';border:1px solid ' + typeColor + '30'}, r.content_type)),
+      el('td', {style:'font-size:12px;color:rgba(255,255,255,0.35)'}, r.notes || '\u2014'),
+    ]));
+  });
+}
+
+function renderJobLog() {
+  var rows = query("SELECT * FROM job_log ORDER BY id DESC LIMIT 20");
+  var types = {generate:'生成',template:'テンプレ',export:'出力'};
+  var colors = {completed:'#84cc16',running:'#0ea5e9',failed:'#ef4444'};
+  var tbody = clearEl('logBody');
+  rows.forEach(function(r) {
+    tbody.appendChild(el('tr', null, [
+      el('td', {style:'font-size:12px;color:rgba(255,255,255,0.2)'}, r.created_at || '\u2014'),
+      el('td', {style:'font-size:12px;color:rgba(14,165,233,0.6)'}, types[r.job_type] || r.job_type),
+      el('td', {style:'font-size:12px;font-weight:500;color:' + (colors[r.status] || '#f5f5f5')}, r.status),
+      el('td', {style:'font-size:12px;color:rgba(255,255,255,0.35)'}, r.detail || ''),
+    ]));
+  });
+}
+
+document.addEventListener('DOMContentLoaded', initDB);
+</script>
+
+</body>
+</html>

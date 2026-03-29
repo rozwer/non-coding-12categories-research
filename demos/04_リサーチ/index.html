@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="ja" class="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>リサーチ・情報収集 デモ</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800&family=Rajdhani:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
+<script>
+tailwind.config={darkMode:'class',theme:{extend:{
+  fontFamily:{display:['Orbitron','sans-serif'],body:['Rajdhani','sans-serif']},
+  colors:{
+    cyber:{900:'#0a0a0f',950:'#050508'},
+    neon:{pink:'#ec4899',cyan:'#22d3ee',purple:'#a855f7'}
+  }
+}}}
+</script>
+<style>
+body{font-family:'Rajdhani',sans-serif;background:#0a0a0f;color:#e0e0f0}
+.font-display{font-family:'Orbitron',sans-serif}
+
+.cyber-card{
+  background:linear-gradient(135deg,rgba(236,72,153,0.04),rgba(10,10,15,0.95));
+  border:1px solid rgba(34,211,238,0.12);
+  border-radius:12px;
+  transition:all 0.3s ease;
+}
+.cyber-card:hover{border-color:rgba(34,211,238,0.35);box-shadow:0 0 24px rgba(34,211,238,0.08)}
+
+.divider-neon{height:1px;background:linear-gradient(90deg,transparent,rgba(34,211,238,0.3),transparent)}
+
+.neon-glow{
+  background:linear-gradient(90deg,#ec4899,#22d3ee,#ec4899);
+  background-size:200% 100%;
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  animation:neonShift 3s ease-in-out infinite;
+}
+@keyframes neonShift{0%,100%{background-position:200% 0}50%{background-position:-200% 0}}
+
+@keyframes fadeUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+.fade-up{opacity:0;animation:fadeUp 0.5s ease-out forwards}
+.fade-up-1{animation-delay:0.1s}.fade-up-2{animation-delay:0.2s}.fade-up-3{animation-delay:0.3s}.fade-up-4{animation-delay:0.4s}
+
+@keyframes scanline{0%{top:-100%}100%{top:100%}}
+.scanline::after{
+  content:'';position:absolute;left:0;width:100%;height:30%;
+  background:linear-gradient(transparent,rgba(34,211,238,0.03),transparent);
+  animation:scanline 4s linear infinite;pointer-events:none;
+}
+
+.data-table{border-collapse:collapse;width:100%;font-size:14px}
+.data-table th{
+  text-align:left;padding:10px 14px;font-weight:600;font-size:11px;
+  text-transform:uppercase;letter-spacing:0.1em;
+  color:rgba(34,211,238,0.5);border-bottom:1px solid rgba(34,211,238,0.15);
+  font-family:'Orbitron',sans-serif;
+}
+.data-table td{padding:10px 14px;border-bottom:1px solid rgba(255,255,255,0.04);vertical-align:middle}
+.data-table tr:hover td{background:rgba(34,211,238,0.03)}
+
+.badge{display:inline-flex;align-items:center;padding:2px 10px;border-radius:4px;font-size:12px;font-weight:500}
+.badge-completed{background:rgba(34,197,94,0.1);color:#4ade80;border:1px solid rgba(34,197,94,0.2)}
+.badge-in_progress{background:rgba(34,211,238,0.1);color:#22d3ee;border:1px solid rgba(34,211,238,0.2)}
+.badge-review{background:rgba(168,85,247,0.1);color:#a855f7;border:1px solid rgba(168,85,247,0.2)}
+.badge-pending{background:rgba(236,72,153,0.1);color:#ec4899;border:1px solid rgba(236,72,153,0.2)}
+
+.pulse-dot{width:8px;height:8px;border-radius:50%;animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.3}}
+
+select.cyber-select{
+  background:rgba(34,211,238,0.06);border:1px solid rgba(34,211,238,0.2);
+  color:#e0e0f0;border-radius:6px;padding:4px 8px;font-size:13px;
+  font-family:'Rajdhani',sans-serif;
+}
+select.cyber-select option{background:#0a0a0f;color:#e0e0f0}
+</style>
+</head>
+<body class="min-h-screen">
+
+<header class="sticky top-0 z-50 backdrop-blur-xl" style="background:rgba(10,10,15,0.92);border-bottom:1px solid rgba(34,211,238,0.15)">
+  <div class="max-w-6xl mx-auto px-6 py-5 flex items-center justify-between">
+    <div class="flex items-center gap-4">
+      <div class="w-12 h-12 rounded-lg flex items-center justify-center font-display text-xl font-bold" style="color:#ec4899;border:1px solid rgba(236,72,153,0.4);background:linear-gradient(135deg,rgba(236,72,153,0.1),transparent)">04</div>
+      <div>
+        <h1 class="text-xl font-display font-semibold tracking-wider" style="color:#e0e0f0">リサーチ・情報収集</h1>
+        <p class="text-xs tracking-widest uppercase mt-0.5" style="color:rgba(34,211,238,0.4)">Research &amp; Intelligence Gathering</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-4">
+      <div id="dbStatus" class="flex items-center gap-2 text-xs" style="color:rgba(34,211,238,0.5)">
+        <div class="pulse-dot" style="background:#22d3ee"></div>
+        <span>DB読み込み中...</span>
+      </div>
+      <span class="text-xs px-4 py-1.5 rounded-sm tracking-wider font-display" style="color:#22d3ee;border:1px solid rgba(34,211,238,0.3);background:rgba(34,211,238,0.06)">research.db</span>
+    </div>
+  </div>
+  <div style="max-width:72rem;margin:0 auto;padding:0 1.5rem">
+    <nav id="catNav" style="display:flex;gap:4px;justify-content:flex-end;padding:4px 0"></nav>
+  </div>
+  <script>
+  (function(){
+    var current=4;
+    var names=['01_記事作成','02_メール管理','03_データ分析','04_リサーチ','05_プロジェクト管理','06_ファイル整理','07_経費集計','08_請求書突合','09_プレゼン資料','10_議事録作成','11_翻訳','12_レポート生成'];
+    var nav=document.getElementById('catNav');
+    for(var i=0;i<12;i++){
+      var n=i+1;var num=n<10?'0'+n:String(n);
+      var a=document.createElement('a');
+      a.href='../'+names[i]+'/index.html';
+      a.textContent=num;
+      a.title=names[i];
+      a.style.cssText='display:inline-flex;align-items:center;justify-content:center;width:24px;height:20px;font-size:10px;font-weight:600;border-radius:4px;text-decoration:none;transition:all 0.2s;font-family:"Orbitron",sans-serif;';
+      if(n===current){
+        a.style.cssText+='background:linear-gradient(135deg,#ec4899,#22d3ee);color:#0a0a0f;';
+      } else {
+        a.style.cssText+='color:rgba(34,211,238,0.3);border:1px solid rgba(34,211,238,0.12);';
+        a.onmouseover=function(){this.style.background='rgba(34,211,238,0.1)';this.style.color='#22d3ee';this.style.borderColor='rgba(34,211,238,0.4)';};
+        a.onmouseout=function(){this.style.background='';this.style.color='rgba(34,211,238,0.3)';this.style.borderColor='rgba(34,211,238,0.12)';};
+      }
+      nav.appendChild(a);
+    }
+  })();
+  </script>
+</header>
+
+<main class="max-w-6xl mx-auto px-6 py-10 space-y-12">
+
+  <!-- KPI -->
+  <section class="grid grid-cols-1 sm:grid-cols-4 gap-6">
+    <div class="cyber-card rounded-xl p-6 text-center fade-up fade-up-1 relative scanline overflow-hidden">
+      <div class="text-4xl font-display font-bold neon-glow mb-1" id="kpiTotal">--</div>
+      <div class="divider-neon my-3"></div>
+      <div class="text-sm tracking-wide" style="color:rgba(34,211,238,0.5)">調査タスク数</div>
+    </div>
+    <div class="cyber-card rounded-xl p-6 text-center fade-up fade-up-2">
+      <div class="text-4xl font-display font-bold mb-1" id="kpiCompleted" style="color:#4ade80">--</div>
+      <div class="divider-neon my-3"></div>
+      <div class="text-sm tracking-wide" style="color:rgba(34,211,238,0.5)">完了数</div>
+    </div>
+    <div class="cyber-card rounded-xl p-6 text-center fade-up fade-up-3">
+      <div class="text-4xl font-display font-bold mb-1" id="kpiConfidence" style="color:#a855f7">--</div>
+      <div class="divider-neon my-3"></div>
+      <div class="text-sm tracking-wide" style="color:rgba(34,211,238,0.5)">平均信頼度</div>
+    </div>
+    <div class="cyber-card rounded-xl p-6 text-center fade-up fade-up-4">
+      <div class="text-4xl font-display font-bold mb-1" id="kpiSources" style="color:#22d3ee">--</div>
+      <div class="divider-neon my-3"></div>
+      <div class="text-sm tracking-wide" style="color:rgba(34,211,238,0.5)">総ソース数</div>
+    </div>
+  </section>
+
+  <!-- Terminal -->
+  <section class="fade-up fade-up-3">
+    <div class="flex items-center gap-3 mb-5">
+      <div class="w-8 h-px" style="background:rgba(236,72,153,0.4)"></div>
+      <h2 class="text-2xl font-display font-semibold tracking-wider" style="color:#e0e0f0">Terminal</h2>
+      <span class="text-xs px-3 py-1 rounded" style="color:rgba(34,211,238,0.4);border:1px solid rgba(34,211,238,0.15)">ttyd -- live shell</span>
+    </div>
+    <div class="cyber-card rounded-xl overflow-hidden" style="height:350px">
+      <iframe src="http://localhost:7704" style="width:100%;height:100%;border:none;background:#000"></iframe>
+    </div>
+    <p class="text-xs mt-2" style="color:rgba(34,211,238,0.3)">
+      sqlite3 demos/04_リサーチ/research.db でDBを操作できます。
+    </p>
+  </section>
+
+  <!-- Research Tasks -->
+  <section class="fade-up fade-up-3">
+    <div class="flex items-center justify-between mb-5">
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-px" style="background:rgba(236,72,153,0.4)"></div>
+        <h2 class="text-2xl font-display font-semibold tracking-wider" style="color:#e0e0f0">調査タスク</h2>
+      </div>
+      <div class="flex items-center gap-3">
+        <select id="filterStatus" onchange="renderTasks()" class="cyber-select">
+          <option value="">全ステータス</option>
+          <option value="completed">完了</option>
+          <option value="in_progress">進行中</option>
+          <option value="review">レビュー待ち</option>
+          <option value="pending">計画中</option>
+        </select>
+      </div>
+    </div>
+    <div class="cyber-card rounded-xl overflow-hidden">
+      <div style="max-height:500px;overflow-y:auto">
+        <table class="data-table">
+          <thead><tr>
+            <th>トピック</th><th>フェーズ</th><th>ソース数</th><th>信頼度</th><th>ステータス</th><th>作成日</th>
+          </tr></thead>
+          <tbody id="taskBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Sources -->
+  <section class="fade-up fade-up-4">
+    <div class="flex items-center gap-3 mb-5">
+      <div class="w-8 h-px" style="background:rgba(236,72,153,0.4)"></div>
+      <h2 class="text-2xl font-display font-semibold tracking-wider" style="color:#e0e0f0">ソース一覧</h2>
+    </div>
+    <div class="cyber-card rounded-xl overflow-hidden">
+      <div style="max-height:400px;overflow-y:auto">
+        <table class="data-table">
+          <thead><tr>
+            <th>タスク</th><th>タイトル</th><th>URL</th><th>信頼性</th>
+          </tr></thead>
+          <tbody id="sourceBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Job Log -->
+  <section class="fade-up fade-up-4">
+    <div class="flex items-center gap-3 mb-5">
+      <div class="w-8 h-px" style="background:rgba(236,72,153,0.4)"></div>
+      <h2 class="text-xl font-display font-semibold tracking-wider" style="color:#e0e0f0">操作ログ</h2>
+    </div>
+    <div class="cyber-card rounded-xl overflow-hidden">
+      <div style="max-height:200px;overflow-y:auto">
+        <table class="data-table">
+          <thead><tr><th style="width:160px">日時</th><th style="width:80px">種別</th><th style="width:80px">状態</th><th>詳細</th></tr></thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer style="border-top:1px solid rgba(34,211,238,0.1)" class="mt-12">
+  <div class="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between text-xs" style="color:rgba(34,211,238,0.3)">
+    <span>Powered by Claude Code + SQLite</span>
+    <span id="lastUpdated">--</span>
+  </div>
+</footer>
+
+<script>
+var db = null;
+
+function el(tag, attrs, children) {
+  var e = document.createElement(tag);
+  if (attrs) Object.keys(attrs).forEach(function(k) {
+    if (k === 'class') e.className = attrs[k];
+    else if (k === 'style') e.setAttribute('style', attrs[k]);
+    else e.setAttribute(k, attrs[k]);
+  });
+  if (children) {
+    if (typeof children === 'string') e.textContent = children;
+    else if (Array.isArray(children)) children.forEach(function(c) { if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    else e.appendChild(children);
+  }
+  return e;
+}
+function clearEl(id) { var e = document.getElementById(id); while (e.firstChild) e.removeChild(e.firstChild); return e; }
+
+async function initDB() {
+  try {
+    var SQL = await initSqlJs({ locateFile: function(f) { return 'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/' + f; } });
+    var resp = await fetch('./research.db');
+    if (!resp.ok) throw new Error('DB fetch failed: ' + resp.status);
+    var buf = await resp.arrayBuffer();
+    db = new SQL.Database(new Uint8Array(buf));
+    var st = document.getElementById('dbStatus');
+    st.textContent = '';
+    st.appendChild(el('div', {class:'pulse-dot', style:'background:#22c55e'}));
+    st.appendChild(el('span', null, 'DB接続済み'));
+    refreshAll();
+  } catch (e) {
+    var st = document.getElementById('dbStatus');
+    st.textContent = '';
+    st.appendChild(el('div', {class:'pulse-dot', style:'background:#ef4444'}));
+    st.appendChild(el('span', null, 'エラー: ' + e.message));
+  }
+}
+
+function query(sql, params) {
+  var stmt = db.prepare(sql);
+  if (params) stmt.bind(params);
+  var rows = [];
+  while (stmt.step()) rows.push(stmt.getAsObject());
+  stmt.free();
+  return rows;
+}
+
+function refreshAll() {
+  renderKPI(); renderTasks(); renderSources(); renderJobLog();
+  document.getElementById('lastUpdated').textContent = '最終更新: ' + new Date().toLocaleTimeString('ja-JP');
+}
+
+function renderKPI() {
+  var total = query("SELECT count(*) as c FROM research_tasks")[0].c;
+  var completed = query("SELECT count(*) as c FROM research_tasks WHERE status='completed'")[0].c;
+  var avgConf = query("SELECT coalesce(avg(confidence_score),0) as a FROM research_tasks WHERE confidence_score > 0")[0].a;
+  var sources = query("SELECT count(*) as c FROM sources")[0].c;
+  document.getElementById('kpiTotal').textContent = total;
+  document.getElementById('kpiCompleted').textContent = completed;
+  document.getElementById('kpiConfidence').textContent = Math.round(avgConf * 100) + '%';
+  document.getElementById('kpiSources').textContent = sources;
+}
+
+function renderTasks() {
+  var sf = document.getElementById('filterStatus').value;
+  var sql = "SELECT * FROM research_tasks WHERE 1=1";
+  var params = [];
+  if (sf) { sql += " AND status = ?"; params.push(sf); }
+  sql += " ORDER BY created_at DESC";
+  var rows = query(sql, params.length ? params : undefined);
+  var tbody = clearEl('taskBody');
+
+  if (!rows.length) {
+    var td = el('td', {colspan:'6', style:'text-align:center;padding:32px;color:rgba(34,211,238,0.3)'}, '該当データなし');
+    tbody.appendChild(el('tr', null, td));
+    return;
+  }
+
+  var statusLabels = {completed:'完了',in_progress:'進行中',review:'レビュー待ち',pending:'計画中'};
+  rows.forEach(function(r) {
+    var confColor = r.confidence_score >= 0.8 ? '#4ade80' : r.confidence_score >= 0.5 ? '#facc15' : '#f87171';
+    var confText = r.confidence_score > 0 ? Math.round(r.confidence_score * 100) + '%' : '--';
+
+    tbody.appendChild(el('tr', null, [
+      el('td', {style:'color:#e0e0f0;font-weight:500'}, r.topic),
+      el('td', {style:'font-size:13px;color:rgba(224,224,240,0.6)'}, r.phase),
+      el('td', {style:'text-align:center;color:#22d3ee'}, String(r.sources_count)),
+      el('td', null, el('span', {style:'font-size:13px;color:' + confColor}, confText)),
+      el('td', null, el('span', {class:'badge badge-' + r.status}, statusLabels[r.status] || r.status)),
+      el('td', {style:'font-size:12px;color:rgba(224,224,240,0.3)'}, (r.created_at || '').substring(0, 10)),
+    ]));
+  });
+}
+
+function renderSources() {
+  var rows = query(
+    "SELECT s.*, rt.topic FROM sources s JOIN research_tasks rt ON s.task_id = rt.id ORDER BY s.id"
+  );
+  var tbody = clearEl('sourceBody');
+  var credColors = {high:'#4ade80',medium:'#facc15',low:'#f87171'};
+
+  rows.forEach(function(r) {
+    tbody.appendChild(el('tr', null, [
+      el('td', {style:'font-size:13px;color:rgba(224,224,240,0.5);max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'}, r.topic),
+      el('td', {style:'color:#e0e0f0'}, r.title),
+      el('td', null, el('a', {href:r.url, target:'_blank', style:'font-size:12px;color:#22d3ee;text-decoration:underline;word-break:break-all'}, r.url)),
+      el('td', null, el('span', {style:'font-size:12px;color:' + (credColors[r.credibility] || '#e0e0f0')}, r.credibility)),
+    ]));
+  });
+}
+
+function renderJobLog() {
+  var rows = query("SELECT * FROM job_log ORDER BY id DESC LIMIT 20");
+  var types = {search:'検索',analyze:'分析',plan:'計画',export:'出力'};
+  var colors = {completed:'#4ade80',running:'#22d3ee',failed:'#f87171'};
+  var tbody = clearEl('logBody');
+  rows.forEach(function(r) {
+    tbody.appendChild(el('tr', null, [
+      el('td', {style:'font-size:12px;color:rgba(224,224,240,0.3)'}, r.created_at || '--'),
+      el('td', {style:'font-size:12px;color:rgba(34,211,238,0.5)'}, types[r.job_type] || r.job_type),
+      el('td', {style:'font-size:12px;font-weight:500;color:' + (colors[r.status] || '#e0e0f0')}, r.status),
+      el('td', {style:'font-size:12px;color:rgba(224,224,240,0.4)'}, r.detail || ''),
+    ]));
+  });
+}
+
+document.addEventListener('DOMContentLoaded', initDB);
+</script>
+
+</body>
+</html>

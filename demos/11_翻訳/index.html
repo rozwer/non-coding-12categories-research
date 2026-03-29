@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>翻訳・用語管理 デモ</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Comfortaa:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
+<script>
+tailwind.config={theme:{extend:{
+  fontFamily:{display:['Fredoka','sans-serif'],body:['Comfortaa','sans-serif']},
+  colors:{
+    cream:{50:'#fffdf5',100:'#fff8e7',200:'#fff0cc'},
+    coral:{400:'#ff6b6b',500:'#ee5a5a'},
+    turquoise:{400:'#4ecdc4',500:'#3dbdb5'},
+    sunny:{400:'#ffd93d',500:'#f0ca2e'}
+  }
+}}}
+</script>
+<style>
+body{font-family:'Comfortaa',sans-serif;background:#fff8e7;color:#2d3436}
+.font-display{font-family:'Fredoka',sans-serif}
+
+.toy-card{
+  background:#ffffff;
+  border:3px solid #ffd93d;
+  border-radius:20px;
+  box-shadow:4px 4px 0 #ffd93d40;
+  transition:all 0.2s ease;
+}
+.toy-card:hover{transform:translateY(-2px);box-shadow:6px 6px 0 #ffd93d60}
+
+.toy-card-coral{border-color:#ff6b6b;box-shadow:4px 4px 0 #ff6b6b40}
+.toy-card-coral:hover{box-shadow:6px 6px 0 #ff6b6b60}
+.toy-card-turquoise{border-color:#4ecdc4;box-shadow:4px 4px 0 #4ecdc440}
+.toy-card-turquoise:hover{box-shadow:6px 6px 0 #4ecdc460}
+
+@keyframes bounce-in{0%{transform:scale(0.3);opacity:0}50%{transform:scale(1.05)}70%{transform:scale(0.95)}100%{transform:scale(1);opacity:1}}
+.bounce-in{opacity:0;animation:bounce-in 0.5s ease-out forwards}
+.bounce-in-1{animation-delay:0.1s}.bounce-in-2{animation-delay:0.2s}.bounce-in-3{animation-delay:0.3s}.bounce-in-4{animation-delay:0.4s}
+
+.data-table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
+.data-table th{
+  text-align:left;padding:12px 16px;font-weight:600;font-size:12px;
+  text-transform:uppercase;letter-spacing:0.05em;
+  color:#ff6b6b;border-bottom:3px solid #ffd93d;
+  font-family:'Fredoka',sans-serif;background:#fffdf5;
+}
+.data-table td{padding:12px 16px;border-bottom:2px dashed #ffd93d40;vertical-align:middle}
+.data-table tr:hover td{background:#fff8e7}
+
+.badge{display:inline-flex;align-items:center;padding:3px 12px;border-radius:20px;font-size:11px;font-weight:600}
+.badge-completed{background:#4ecdc420;color:#3dbdb5;border:2px solid #4ecdc460}
+.badge-pending{background:#ffd93d30;color:#c4a82a;border:2px solid #ffd93d60}
+.badge-progress{background:#ff6b6b20;color:#ee5a5a;border:2px solid #ff6b6b60}
+
+.pulse-dot{width:10px;height:10px;border-radius:50%;animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.3}}
+
+select.toy-select{
+  background:#fff;border:2px solid #ffd93d;
+  color:#2d3436;border-radius:12px;padding:5px 10px;font-size:12px;
+  font-family:'Comfortaa',sans-serif;
+}
+
+.lang-flag{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;font-size:13px;font-weight:700;color:#fff}
+.lang-ja{background:#ff6b6b}.lang-en{background:#4ecdc4}.lang-zh{background:#ffd93d;color:#2d3436}.lang-ko{background:#a29bfe}
+</style>
+</head>
+<body class="min-h-screen">
+
+<header class="sticky top-0 z-50" style="background:rgba(255,248,231,0.95);backdrop-filter:blur(12px);border-bottom:3px solid #ffd93d">
+  <div class="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
+    <div class="flex items-center gap-4">
+      <div class="w-12 h-12 rounded-2xl flex items-center justify-center font-display text-xl font-bold" style="color:#fff;background:linear-gradient(135deg,#ff6b6b,#4ecdc4);box-shadow:3px 3px 0 #ff6b6b40">11</div>
+      <div>
+        <h1 class="text-xl font-display font-bold" style="color:#ff6b6b">翻訳・用語管理</h1>
+        <p class="text-xs font-display mt-0.5" style="color:#4ecdc4">Translation &amp; Glossary Management</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-4">
+      <div id="dbStatus" class="flex items-center gap-2 text-xs" style="color:#c4a82a">
+        <div class="pulse-dot" style="background:#ffd93d"></div>
+        <span>DB読み込み中...</span>
+      </div>
+      <span class="text-xs px-4 py-1.5 rounded-xl font-display font-bold" style="color:#ff6b6b;border:2px solid #ff6b6b40;background:#ff6b6b10">translations.db</span>
+    </div>
+  </div>
+  <nav style="max-width:72rem;margin:0 auto;padding:0 1.5rem;display:flex;align-items:center;gap:3px;padding-bottom:6px;padding-top:2px">
+    <a href="../01_記事作成/index.html" style="width:28px;height:22px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:#c4a82a80;text-decoration:none;border-radius:10px;font-family:Fredoka,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#ff6b6b';this.style.background='#ff6b6b15'" onmouseout="this.style.color='#c4a82a80';this.style.background='transparent'">01</a>
+    <a href="../02_メール管理/index.html" style="width:28px;height:22px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:#c4a82a80;text-decoration:none;border-radius:10px;font-family:Fredoka,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#ff6b6b';this.style.background='#ff6b6b15'" onmouseout="this.style.color='#c4a82a80';this.style.background='transparent'">02</a>
+    <a href="../03_データ分析/index.html" style="width:28px;height:22px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:#c4a82a80;text-decoration:none;border-radius:10px;font-family:Fredoka,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#ff6b6b';this.style.background='#ff6b6b15'" onmouseout="this.style.color='#c4a82a80';this.style.background='transparent'">03</a>
+    <a href="../04_リサーチ/index.html" style="width:28px;height:22px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:#c4a82a80;text-decoration:none;border-radius:10px;font-family:Fredoka,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#ff6b6b';this.style.background='#ff6b6b15'" onmouseout="this.style.color='#c4a82a80';this.style.background='transparent'">04</a>
+    <a href="../05_プロジェクト管理/index.html" style="width:28px;height:22px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:#c4a82a80;text-decoration:none;border-radius:10px;font-family:Fredoka,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#ff6b6b';this.style.background='#ff6b6b15'" onmouseout="this.style.color='#c4a82a80';this.style.background='transparent'">05</a>
+    <a href="../06_ファイル整理/index.html" style="width:28px;height:22px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:#c4a82a80;text-decoration:none;border-radius:10px;font-family:Fredoka,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#ff6b6b';this.style.background='#ff6b6b15'" onmouseout="this.style.color='#c4a82a80';this.style.background='transparent'">06</a>
+    <a href="../07_経費集計/index.html" style="width:28px;height:22px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:#c4a82a80;text-decoration:none;border-radius:10px;font-family:Fredoka,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#ff6b6b';this.style.background='#ff6b6b15'" onmouseout="this.style.color='#c4a82a80';this.style.background='transparent'">07</a>
+    <a href="../08_請求書突合/index.html" style="width:28px;height:22px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:#c4a82a80;text-decoration:none;border-radius:10px;font-family:Fredoka,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#ff6b6b';this.style.background='#ff6b6b15'" onmouseout="this.style.color='#c4a82a80';this.style.background='transparent'">08</a>
+    <a href="../09_プレゼン資料/index.html" style="width:28px;height:22px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:#c4a82a80;text-decoration:none;border-radius:10px;font-family:Fredoka,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#ff6b6b';this.style.background='#ff6b6b15'" onmouseout="this.style.color='#c4a82a80';this.style.background='transparent'">09</a>
+    <a href="../10_議事録作成/index.html" style="width:28px;height:22px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:#c4a82a80;text-decoration:none;border-radius:10px;font-family:Fredoka,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#ff6b6b';this.style.background='#ff6b6b15'" onmouseout="this.style.color='#c4a82a80';this.style.background='transparent'">10</a>
+    <a href="../11_翻訳/index.html" style="width:28px;height:22px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#ff6b6b;text-decoration:none;border-radius:10px;font-family:Fredoka,sans-serif;background:#ff6b6b18;border:2px solid #ff6b6b50">11</a>
+    <a href="../12_レポート生成/index.html" style="width:28px;height:22px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:#c4a82a80;text-decoration:none;border-radius:10px;font-family:Fredoka,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#ff6b6b';this.style.background='#ff6b6b15'" onmouseout="this.style.color='#c4a82a80';this.style.background='transparent'">12</a>
+  </nav>
+</header>
+
+<main class="max-w-6xl mx-auto px-6 py-10 space-y-10">
+
+  <!-- KPI -->
+  <section class="grid grid-cols-1 sm:grid-cols-4 gap-5">
+    <div class="toy-card toy-card-coral rounded-2xl p-6 text-center bounce-in bounce-in-1">
+      <div class="text-4xl font-display font-bold mb-1" id="kpiTotal" style="color:#ff6b6b">--</div>
+      <div class="text-sm font-display" style="color:#ee5a5a90">翻訳件数</div>
+    </div>
+    <div class="toy-card toy-card-turquoise rounded-2xl p-6 text-center bounce-in bounce-in-2">
+      <div class="text-4xl font-display font-bold mb-1" id="kpiCompleted" style="color:#4ecdc4">--</div>
+      <div class="text-sm font-display" style="color:#3dbdb590">完了数</div>
+    </div>
+    <div class="toy-card rounded-2xl p-6 text-center bounce-in bounce-in-3">
+      <div class="text-4xl font-display font-bold mb-1" id="kpiAvgScore" style="color:#ffd93d">--</div>
+      <div class="text-sm font-display" style="color:#c4a82a90">平均品質スコア</div>
+    </div>
+    <div class="toy-card rounded-2xl p-6 text-center bounce-in bounce-in-4">
+      <div class="text-4xl font-display font-bold mb-1" id="kpiLangs" style="color:#a29bfe">--</div>
+      <div class="text-sm font-display" style="color:#a29bfe90">対応言語数</div>
+    </div>
+  </section>
+
+  <!-- Terminal -->
+  <section class="bounce-in bounce-in-3">
+    <div class="flex items-center gap-3 mb-4">
+      <div class="w-8 h-1 rounded" style="background:#4ecdc4"></div>
+      <h2 class="text-xl font-display font-bold" style="color:#ff6b6b">Terminal</h2>
+      <span class="text-xs px-3 py-1 rounded-xl font-display" style="color:#4ecdc4;border:2px solid #4ecdc440;background:#4ecdc410">ttyd — live shell</span>
+    </div>
+    <div class="toy-card rounded-2xl overflow-hidden" style="height:350px">
+      <iframe src="http://localhost:7711" style="width:100%;height:100%;border:none;background:#1a1815"></iframe>
+    </div>
+    <p class="text-xs mt-2 font-display" style="color:#c4a82a80">
+      sqlite3 demos/11_翻訳/translations.db でDBを操作できます
+    </p>
+  </section>
+
+  <!-- Glossary -->
+  <section class="bounce-in bounce-in-3">
+    <div class="flex items-center gap-3 mb-4">
+      <div class="w-8 h-1 rounded" style="background:#ffd93d"></div>
+      <h2 class="text-xl font-display font-bold" style="color:#ff6b6b">用語集 (Glossary)</h2>
+    </div>
+    <div class="toy-card rounded-2xl p-5">
+      <div class="flex items-center gap-3 mb-4">
+        <select id="filterDomain" onchange="renderGlossary()" class="toy-select"><option value="">全ドメイン</option></select>
+      </div>
+      <div style="max-height:400px;overflow-y:auto">
+        <table class="data-table">
+          <thead><tr><th>日本語</th><th>English</th><th>中文</th><th>한국어</th><th>ドメイン</th></tr></thead>
+          <tbody id="glossaryBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Translations -->
+  <section class="bounce-in bounce-in-4">
+    <div class="flex items-center justify-between mb-4">
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-1 rounded" style="background:#ff6b6b"></div>
+        <h2 class="text-xl font-display font-bold" style="color:#ff6b6b">翻訳一覧</h2>
+      </div>
+      <div class="flex items-center gap-3">
+        <select id="filterStatus" onchange="renderTranslations()" class="toy-select">
+          <option value="">全ステータス</option><option value="completed">完了</option><option value="pending">保留</option><option value="in_progress">処理中</option>
+        </select>
+        <select id="filterLang" onchange="renderTranslations()" class="toy-select"><option value="">全言語</option></select>
+      </div>
+    </div>
+    <div class="toy-card rounded-2xl overflow-hidden">
+      <div style="max-height:500px;overflow-y:auto">
+        <table class="data-table">
+          <thead><tr><th>原文</th><th>言語</th><th>訳文</th><th>品質</th><th>状態</th><th>日時</th></tr></thead>
+          <tbody id="transBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Job Log -->
+  <section class="bounce-in bounce-in-4">
+    <div class="flex items-center gap-3 mb-4">
+      <div class="w-8 h-1 rounded" style="background:#4ecdc4"></div>
+      <h2 class="text-lg font-display font-bold" style="color:#ff6b6b">操作ログ</h2>
+    </div>
+    <div class="toy-card rounded-2xl overflow-hidden">
+      <div style="max-height:200px;overflow-y:auto">
+        <table class="data-table">
+          <thead><tr><th style="width:160px">日時</th><th style="width:100px">種別</th><th style="width:80px">状態</th><th>詳細</th></tr></thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer style="border-top:3px solid #ffd93d" class="mt-10">
+  <div class="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between text-xs font-display" style="color:#c4a82a80">
+    <span>Powered by Claude Code + SQLite</span>
+    <span id="lastUpdated">--</span>
+  </div>
+</footer>
+
+<script>
+var db = null;
+
+function el(tag, attrs, children) {
+  var e = document.createElement(tag);
+  if (attrs) Object.keys(attrs).forEach(function(k) {
+    if (k === 'class') e.className = attrs[k];
+    else if (k === 'style') e.setAttribute('style', attrs[k]);
+    else e.setAttribute(k, attrs[k]);
+  });
+  if (children) {
+    if (typeof children === 'string') e.textContent = children;
+    else if (Array.isArray(children)) children.forEach(function(c) { if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    else e.appendChild(children);
+  }
+  return e;
+}
+function clearEl(id) { var e = document.getElementById(id); while (e.firstChild) e.removeChild(e.firstChild); return e; }
+
+var langNames = {ja:'日本語',en:'English',zh:'中文',ko:'한국어'};
+var langClass = {ja:'lang-ja',en:'lang-en',zh:'lang-zh',ko:'lang-ko'};
+var langShort = {ja:'JP',en:'EN',zh:'ZH',ko:'KO'};
+
+async function initDB() {
+  try {
+    var SQL = await initSqlJs({ locateFile: function(f) { return 'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/' + f; } });
+    var resp = await fetch('./translations.db');
+    if (!resp.ok) throw new Error('DB fetch failed: ' + resp.status);
+    var buf = await resp.arrayBuffer();
+    db = new SQL.Database(new Uint8Array(buf));
+    var st = document.getElementById('dbStatus');
+    st.textContent = '';
+    st.appendChild(el('div', {class:'pulse-dot', style:'background:#4ecdc4'}));
+    st.appendChild(el('span', null, 'DB接続済み'));
+    refreshAll();
+  } catch (e) {
+    var st = document.getElementById('dbStatus');
+    st.textContent = '';
+    st.appendChild(el('div', {class:'pulse-dot', style:'background:#ff6b6b'}));
+    st.appendChild(el('span', null, 'エラー: ' + e.message));
+  }
+}
+
+function query(sql, params) {
+  var stmt = db.prepare(sql);
+  if (params) stmt.bind(params);
+  var rows = [];
+  while (stmt.step()) rows.push(stmt.getAsObject());
+  stmt.free();
+  return rows;
+}
+
+function refreshAll() {
+  renderKPI(); renderTranslations(); renderGlossary(); renderJobLog(); renderFilterOptions();
+  document.getElementById('lastUpdated').textContent = '最終更新: ' + new Date().toLocaleTimeString('ja-JP');
+}
+
+function renderKPI() {
+  var total = query("SELECT count(*) as c FROM translations")[0].c;
+  var completed = query("SELECT count(*) as c FROM translations WHERE status='completed'")[0].c;
+  var avg = query("SELECT coalesce(round(avg(quality_score),2),0) as a FROM translations WHERE quality_score IS NOT NULL")[0].a;
+  var allLangs = query("SELECT DISTINCT l FROM (SELECT source_lang as l FROM translations UNION SELECT target_lang as l FROM translations)");
+  document.getElementById('kpiTotal').textContent = total;
+  document.getElementById('kpiCompleted').textContent = completed;
+  document.getElementById('kpiAvgScore').textContent = avg;
+  document.getElementById('kpiLangs').textContent = allLangs.length;
+}
+
+function renderTranslations() {
+  var sf = document.getElementById('filterStatus').value;
+  var lf = document.getElementById('filterLang').value;
+  var sql = "SELECT * FROM translations WHERE 1=1";
+  var params = [];
+  if (sf) { sql += " AND status = ?"; params.push(sf); }
+  if (lf) { sql += " AND (source_lang = ? OR target_lang = ?)"; params.push(lf); params.push(lf); }
+  sql += " ORDER BY created_at DESC";
+
+  var rows = query(sql, params.length ? params : undefined);
+  var tbody = clearEl('transBody');
+
+  if (!rows.length) {
+    var td = el('td', {colspan:'6', style:'text-align:center;padding:32px;color:#c4a82a80'}, '該当データなし');
+    tbody.appendChild(el('tr', null, td));
+    return;
+  }
+
+  rows.forEach(function(r) {
+    var scoreEl;
+    if (r.quality_score != null) {
+      var color = r.quality_score >= 0.9 ? '#4ecdc4' : r.quality_score >= 0.8 ? '#ffd93d' : '#ff6b6b';
+      scoreEl = el('span', {style:'font-weight:600;color:' + color}, Math.round(r.quality_score * 100) + '%');
+    } else {
+      scoreEl = el('span', {style:'color:#c4a82a60'}, '--');
+    }
+
+    var statusCls = r.status === 'completed' ? 'badge-completed' : r.status === 'pending' ? 'badge-pending' : 'badge-progress';
+    var statusText = r.status === 'completed' ? '完了' : r.status === 'pending' ? '保留' : '処理中';
+
+    var langEl = el('div', {style:'display:flex;align-items:center;gap:4px'}, [
+      el('span', {class:'lang-flag ' + (langClass[r.source_lang]||''), style:'width:24px;height:24px;font-size:10px'}, langShort[r.source_lang]||r.source_lang),
+      el('span', {style:'color:#c4a82a;font-size:12px'}, '\u2192'),
+      el('span', {class:'lang-flag ' + (langClass[r.target_lang]||''), style:'width:24px;height:24px;font-size:10px'}, langShort[r.target_lang]||r.target_lang),
+    ]);
+
+    tbody.appendChild(el('tr', null, [
+      el('td', {style:'max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px'}, r.source_text),
+      el('td', null, langEl),
+      el('td', {style:'max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:#636e72'}, r.translated_text || '--'),
+      el('td', null, scoreEl),
+      el('td', null, el('span', {class:'badge ' + statusCls}, statusText)),
+      el('td', {style:'font-size:11px;color:#b2bec3'}, r.created_at || '--'),
+    ]));
+  });
+}
+
+function renderGlossary() {
+  var df = document.getElementById('filterDomain').value;
+  var sql = "SELECT * FROM glossary";
+  var params = [];
+  if (df) { sql += " WHERE domain = ?"; params.push(df); }
+  sql += " ORDER BY domain, term_ja";
+
+  var rows = query(sql, params.length ? params : undefined);
+  var tbody = clearEl('glossaryBody');
+
+  rows.forEach(function(r) {
+    var domainColors = {'会計':'#ff6b6b','法務':'#a29bfe','製造':'#ffd93d','IT':'#4ecdc4','経営':'#fd79a8','マーケティング':'#00b894','物流':'#e17055','調達':'#0984e3','営業':'#6c5ce7'};
+    var dc = domainColors[r.domain] || '#636e72';
+    tbody.appendChild(el('tr', null, [
+      el('td', {style:'font-weight:600'}, r.term_ja || '--'),
+      el('td', {style:'color:#636e72'}, r.term_en || '--'),
+      el('td', {style:'color:#636e72'}, r.term_zh || '--'),
+      el('td', {style:'color:#636e72'}, r.term_ko || '--'),
+      el('td', null, el('span', {style:'font-size:11px;font-weight:600;color:' + dc + ';background:' + dc + '15;padding:2px 10px;border-radius:12px;border:1.5px solid ' + dc + '40'}, r.domain || '--')),
+    ]));
+  });
+}
+
+function renderFilterOptions() {
+  var langs = query("SELECT DISTINCT l FROM (SELECT source_lang as l FROM translations UNION SELECT target_lang as l FROM translations) ORDER BY l");
+  var sel = document.getElementById('filterLang');
+  var cur = sel.value;
+  while (sel.options.length > 1) sel.remove(1);
+  langs.forEach(function(r) {
+    var opt = document.createElement('option');
+    opt.value = r.l; opt.textContent = langNames[r.l] || r.l;
+    sel.appendChild(opt);
+  });
+  sel.value = cur;
+
+  var domains = query("SELECT DISTINCT domain FROM glossary WHERE domain IS NOT NULL ORDER BY domain");
+  var dsel = document.getElementById('filterDomain');
+  var dcur = dsel.value;
+  while (dsel.options.length > 1) dsel.remove(1);
+  domains.forEach(function(r) {
+    var opt = document.createElement('option');
+    opt.value = r.domain; opt.textContent = r.domain;
+    dsel.appendChild(opt);
+  });
+  dsel.value = dcur;
+}
+
+function renderJobLog() {
+  var rows = query("SELECT * FROM job_log ORDER BY id DESC LIMIT 20");
+  var types = {translate:'翻訳',glossary_sync:'同期',quality_check:'品質'};
+  var colors = {completed:'#4ecdc4',running:'#ffd93d',failed:'#ff6b6b'};
+  var tbody = clearEl('logBody');
+  rows.forEach(function(r) {
+    tbody.appendChild(el('tr', null, [
+      el('td', {style:'font-size:12px;color:#b2bec3'}, r.created_at || '--'),
+      el('td', {style:'font-size:12px;color:#636e72;font-weight:600'}, types[r.job_type] || r.job_type),
+      el('td', {style:'font-size:12px;font-weight:600;color:' + (colors[r.status] || '#2d3436')}, r.status),
+      el('td', {style:'font-size:12px;color:#636e72'}, r.detail || ''),
+    ]));
+  });
+}
+
+document.addEventListener('DOMContentLoaded', initDB);
+</script>
+
+</body>
+</html>

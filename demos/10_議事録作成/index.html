@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>議事録作成 デモ</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;500;700&family=Noto+Serif+JP:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
+<script>
+tailwind.config={theme:{extend:{
+  fontFamily:{display:['Noto Serif JP','serif'],body:['Zen Maru Gothic','sans-serif']},
+  colors:{
+    washi:{bg:'#f5f0e8',card:'#faf7f2',ink:'#2c2c2c',gold:'#c49a6c',goldLight:'#d4b896',goldDark:'#a07d4e'}
+  }
+}}}
+</script>
+<style>
+body{font-family:'Zen Maru Gothic',sans-serif;background:#f5f0e8;color:#2c2c2c}
+.font-display{font-family:'Noto Serif JP',serif}
+
+.zen-card{
+  background:#faf7f2;
+  border:1px solid rgba(196,154,108,0.2);
+  border-radius:8px;
+  box-shadow:0 2px 8px rgba(44,44,44,0.04);
+  transition:all 0.3s ease;
+}
+.zen-card:hover{border-color:rgba(196,154,108,0.4);box-shadow:0 4px 16px rgba(44,44,44,0.06)}
+
+.divider-ink{height:1px;background:linear-gradient(90deg,transparent,rgba(44,44,44,0.15),transparent)}
+.divider-gold{height:1px;background:linear-gradient(90deg,transparent,rgba(196,154,108,0.4),transparent)}
+
+@keyframes fadeUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+.fade-up{opacity:0;animation:fadeUp 0.5s ease-out forwards}
+.fade-up-1{animation-delay:0.1s}.fade-up-2{animation-delay:0.2s}.fade-up-3{animation-delay:0.3s}.fade-up-4{animation-delay:0.4s}
+
+.data-table{border-collapse:collapse;width:100%;font-size:13px}
+.data-table th{
+  text-align:left;padding:10px 14px;font-weight:600;font-size:11px;
+  letter-spacing:0.08em;
+  color:#a07d4e;border-bottom:1px solid rgba(196,154,108,0.3);
+  font-family:'Zen Maru Gothic',sans-serif;
+}
+.data-table td{padding:10px 14px;border-bottom:1px solid rgba(196,154,108,0.08);vertical-align:middle}
+.data-table tr:hover td{background:rgba(196,154,108,0.04)}
+
+.badge{display:inline-flex;align-items:center;padding:2px 10px;border-radius:4px;font-size:11px;font-weight:500}
+.badge-completed{background:rgba(196,154,108,0.15);color:#a07d4e;border:1px solid rgba(196,154,108,0.3)}
+.badge-progress{background:rgba(44,44,44,0.08);color:#2c2c2c;border:1px solid rgba(44,44,44,0.15)}
+.badge-pending{background:rgba(196,154,108,0.08);color:#c49a6c;border:1px solid rgba(196,154,108,0.2)}
+
+.pulse-dot{width:8px;height:8px;border-radius:50%;animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.3}}
+
+select.zen-select{
+  background:rgba(196,154,108,0.06);border:1px solid rgba(196,154,108,0.25);
+  color:#2c2c2c;border-radius:4px;padding:4px 10px;font-size:12px;
+  font-family:'Zen Maru Gothic',sans-serif;
+}
+
+.brush-stroke{
+  display:inline-block;width:3px;height:24px;
+  background:linear-gradient(180deg,#c49a6c,transparent);
+  border-radius:1px;margin-right:10px;
+}
+</style>
+</head>
+<body class="min-h-screen">
+
+<header class="sticky top-0 z-50 backdrop-blur-xl" style="background:rgba(245,240,232,0.92);border-bottom:1px solid rgba(196,154,108,0.15)">
+  <div class="max-w-6xl mx-auto px-6 py-5 flex items-center justify-between">
+    <div class="flex items-center gap-4">
+      <div class="w-12 h-12 rounded flex items-center justify-center font-display text-xl font-bold" style="color:#c49a6c;border:1px solid rgba(196,154,108,0.4);background:rgba(196,154,108,0.08)">拾</div>
+      <div>
+        <h1 class="text-xl font-display font-semibold tracking-wider" style="color:#2c2c2c">議事録作成</h1>
+        <p class="text-xs tracking-widest mt-0.5" style="color:rgba(196,154,108,0.6)">Meeting Minutes Generation</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-4">
+      <div id="dbStatus" class="flex items-center gap-2 text-xs" style="color:rgba(196,154,108,0.5)">
+        <div class="pulse-dot" style="background:#c49a6c"></div>
+        <span>DB読み込み中...</span>
+      </div>
+      <span class="text-xs px-4 py-1.5 rounded tracking-wider font-display" style="color:#a07d4e;border:1px solid rgba(196,154,108,0.3);background:rgba(196,154,108,0.06)">minutes.db</span>
+    </div>
+  </div>
+  <nav style="max-width:72rem;margin:0 auto;padding:0 1.5rem;display:flex;align-items:center;gap:2px;padding-bottom:6px;padding-top:2px">
+    <a href="../01_記事作成/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:500;color:rgba(196,154,108,0.35);text-decoration:none;border-radius:3px;font-family:Zen Maru Gothic,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#a07d4e';this.style.background='rgba(196,154,108,0.1)'" onmouseout="this.style.color='rgba(196,154,108,0.35)';this.style.background='transparent'">01</a>
+    <a href="../02_メール管理/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:500;color:rgba(196,154,108,0.35);text-decoration:none;border-radius:3px;font-family:Zen Maru Gothic,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#a07d4e';this.style.background='rgba(196,154,108,0.1)'" onmouseout="this.style.color='rgba(196,154,108,0.35)';this.style.background='transparent'">02</a>
+    <a href="../03_データ分析/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:500;color:rgba(196,154,108,0.35);text-decoration:none;border-radius:3px;font-family:Zen Maru Gothic,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#a07d4e';this.style.background='rgba(196,154,108,0.1)'" onmouseout="this.style.color='rgba(196,154,108,0.35)';this.style.background='transparent'">03</a>
+    <a href="../04_リサーチ/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:500;color:rgba(196,154,108,0.35);text-decoration:none;border-radius:3px;font-family:Zen Maru Gothic,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#a07d4e';this.style.background='rgba(196,154,108,0.1)'" onmouseout="this.style.color='rgba(196,154,108,0.35)';this.style.background='transparent'">04</a>
+    <a href="../05_プロジェクト管理/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:500;color:rgba(196,154,108,0.35);text-decoration:none;border-radius:3px;font-family:Zen Maru Gothic,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#a07d4e';this.style.background='rgba(196,154,108,0.1)'" onmouseout="this.style.color='rgba(196,154,108,0.35)';this.style.background='transparent'">05</a>
+    <a href="../06_ファイル整理/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:500;color:rgba(196,154,108,0.35);text-decoration:none;border-radius:3px;font-family:Zen Maru Gothic,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#a07d4e';this.style.background='rgba(196,154,108,0.1)'" onmouseout="this.style.color='rgba(196,154,108,0.35)';this.style.background='transparent'">06</a>
+    <a href="../07_経費集計/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:500;color:rgba(196,154,108,0.35);text-decoration:none;border-radius:3px;font-family:Zen Maru Gothic,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#a07d4e';this.style.background='rgba(196,154,108,0.1)'" onmouseout="this.style.color='rgba(196,154,108,0.35)';this.style.background='transparent'">07</a>
+    <a href="../08_請求書突合/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:500;color:rgba(196,154,108,0.35);text-decoration:none;border-radius:3px;font-family:Zen Maru Gothic,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#a07d4e';this.style.background='rgba(196,154,108,0.1)'" onmouseout="this.style.color='rgba(196,154,108,0.35)';this.style.background='transparent'">08</a>
+    <a href="../09_プレゼン資料/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:500;color:rgba(196,154,108,0.35);text-decoration:none;border-radius:3px;font-family:Zen Maru Gothic,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#a07d4e';this.style.background='rgba(196,154,108,0.1)'" onmouseout="this.style.color='rgba(196,154,108,0.35)';this.style.background='transparent'">09</a>
+    <a href="../10_議事録作成/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#a07d4e;text-decoration:none;border-radius:3px;font-family:Zen Maru Gothic,sans-serif;background:rgba(196,154,108,0.12);border:1px solid rgba(196,154,108,0.35)">10</a>
+    <a href="../11_翻訳/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:500;color:rgba(196,154,108,0.35);text-decoration:none;border-radius:3px;font-family:Zen Maru Gothic,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#a07d4e';this.style.background='rgba(196,154,108,0.1)'" onmouseout="this.style.color='rgba(196,154,108,0.35)';this.style.background='transparent'">11</a>
+    <a href="../12_レポート生成/index.html" style="width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:500;color:rgba(196,154,108,0.35);text-decoration:none;border-radius:3px;font-family:Zen Maru Gothic,sans-serif;transition:all 0.2s" onmouseover="this.style.color='#a07d4e';this.style.background='rgba(196,154,108,0.1)'" onmouseout="this.style.color='rgba(196,154,108,0.35)';this.style.background='transparent'">12</a>
+  </nav>
+</header>
+
+<main class="max-w-6xl mx-auto px-6 py-10 space-y-12">
+
+  <!-- KPI -->
+  <section class="grid grid-cols-1 sm:grid-cols-4 gap-6">
+    <div class="zen-card p-6 text-center fade-up fade-up-1">
+      <div class="text-4xl font-display font-bold mb-1" id="kpiMeetings" style="color:#2c2c2c">—</div>
+      <div class="divider-gold my-3"></div>
+      <div class="text-sm tracking-wide" style="color:rgba(196,154,108,0.6)">会議数</div>
+    </div>
+    <div class="zen-card p-6 text-center fade-up fade-up-2">
+      <div class="text-4xl font-display font-bold mb-1" id="kpiCompleted" style="color:#a07d4e">—</div>
+      <div class="divider-gold my-3"></div>
+      <div class="text-sm tracking-wide" style="color:rgba(196,154,108,0.6)">議事録完了</div>
+    </div>
+    <div class="zen-card p-6 text-center fade-up fade-up-3">
+      <div class="text-4xl font-display font-bold mb-1" id="kpiTasks" style="color:#2c2c2c">—</div>
+      <div class="divider-gold my-3"></div>
+      <div class="text-sm tracking-wide" style="color:rgba(196,154,108,0.6)">抽出タスク</div>
+    </div>
+    <div class="zen-card p-6 text-center fade-up fade-up-4">
+      <div class="text-4xl font-display font-bold mb-1" id="kpiPending" style="color:#c49a6c">—</div>
+      <div class="divider-gold my-3"></div>
+      <div class="text-sm tracking-wide" style="color:rgba(196,154,108,0.6)">未対応タスク</div>
+    </div>
+  </section>
+
+  <!-- Terminal -->
+  <section class="fade-up fade-up-3">
+    <div class="flex items-center gap-3 mb-5">
+      <span class="brush-stroke"></span>
+      <h2 class="text-xl font-display font-semibold tracking-wider" style="color:#2c2c2c">Terminal</h2>
+      <span class="text-xs px-3 py-1 rounded" style="color:rgba(196,154,108,0.5);border:1px solid rgba(196,154,108,0.2)">ttyd — live shell</span>
+    </div>
+    <div class="zen-card overflow-hidden" style="height:350px">
+      <iframe src="http://localhost:7710" style="width:100%;height:100%;border:none;background:#2c2c2c"></iframe>
+    </div>
+    <p class="text-xs mt-2" style="color:rgba(196,154,108,0.35)">
+      sqlite3 demos/10_議事録作成/minutes.db でDBを操作できます。
+    </p>
+  </section>
+
+  <!-- Meetings -->
+  <section class="fade-up fade-up-3">
+    <div class="flex items-center justify-between mb-5">
+      <div class="flex items-center gap-3">
+        <span class="brush-stroke"></span>
+        <h2 class="text-xl font-display font-semibold tracking-wider" style="color:#2c2c2c">会議一覧</h2>
+      </div>
+      <select id="filterType" onchange="renderMeetings()" class="zen-select">
+        <option value="">全種別</option><option value="weekly">週次</option><option value="kickoff">キックオフ</option><option value="review">レビュー</option><option value="external">社外</option><option value="retrospective">振り返り</option><option value="adhoc">臨時</option>
+      </select>
+    </div>
+    <div class="zen-card overflow-hidden">
+      <div style="max-height:400px;overflow-y:auto">
+        <table class="data-table">
+          <thead><tr>
+            <th>日付</th><th>会議名</th><th>種別</th><th>参加者</th><th>時間</th><th>状態</th>
+          </tr></thead>
+          <tbody id="meetingBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Minutes -->
+  <section class="fade-up fade-up-4">
+    <div class="flex items-center gap-3 mb-5">
+      <span class="brush-stroke"></span>
+      <h2 class="text-xl font-display font-semibold tracking-wider" style="color:#2c2c2c">議事録内容</h2>
+    </div>
+    <div id="minutesContainer" class="space-y-4"></div>
+  </section>
+
+  <!-- Tasks -->
+  <section class="fade-up fade-up-4">
+    <div class="flex items-center justify-between mb-5">
+      <div class="flex items-center gap-3">
+        <span class="brush-stroke"></span>
+        <h2 class="text-xl font-display font-semibold tracking-wider" style="color:#2c2c2c">抽出タスク</h2>
+      </div>
+      <select id="filterTaskStatus" onchange="renderTasks()" class="zen-select">
+        <option value="">全状態</option><option value="completed">完了</option><option value="in_progress">進行中</option><option value="pending">未対応</option>
+      </select>
+    </div>
+    <div class="zen-card overflow-hidden">
+      <div style="max-height:400px;overflow-y:auto">
+        <table class="data-table">
+          <thead><tr>
+            <th>会議</th><th>タスク</th><th>担当者</th><th>期限</th><th>状態</th>
+          </tr></thead>
+          <tbody id="taskBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Job Log -->
+  <section class="fade-up fade-up-4">
+    <div class="flex items-center gap-3 mb-5">
+      <span class="brush-stroke"></span>
+      <h2 class="text-lg font-display font-semibold tracking-wider" style="color:#2c2c2c">操作ログ</h2>
+    </div>
+    <div class="zen-card overflow-hidden">
+      <div style="max-height:200px;overflow-y:auto">
+        <table class="data-table">
+          <thead><tr><th style="width:160px">日時</th><th style="width:80px">種別</th><th style="width:80px">状態</th><th>詳細</th></tr></thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer style="border-top:1px solid rgba(196,154,108,0.15)" class="mt-12">
+  <div class="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between text-xs" style="color:rgba(196,154,108,0.3)">
+    <span>Powered by Claude Code + SQLite</span>
+    <span id="lastUpdated">—</span>
+  </div>
+</footer>
+
+<script>
+var db = null;
+
+function el(tag, attrs, children) {
+  var e = document.createElement(tag);
+  if (attrs) Object.keys(attrs).forEach(function(k) {
+    if (k === 'class') e.className = attrs[k];
+    else if (k === 'style') e.setAttribute('style', attrs[k]);
+    else e.setAttribute(k, attrs[k]);
+  });
+  if (children) {
+    if (typeof children === 'string') e.textContent = children;
+    else if (Array.isArray(children)) children.forEach(function(c) { if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    else e.appendChild(children);
+  }
+  return e;
+}
+function clearEl(id) { var e = document.getElementById(id); while (e.firstChild) e.removeChild(e.firstChild); return e; }
+
+async function initDB() {
+  try {
+    var SQL = await initSqlJs({ locateFile: function(f) { return 'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/' + f; } });
+    var resp = await fetch('./minutes.db');
+    if (!resp.ok) throw new Error('DB fetch failed: ' + resp.status);
+    var buf = await resp.arrayBuffer();
+    db = new SQL.Database(new Uint8Array(buf));
+    var st = document.getElementById('dbStatus');
+    st.textContent = '';
+    st.appendChild(el('div', {class:'pulse-dot', style:'background:#22c55e'}));
+    st.appendChild(el('span', null, 'DB接続済み'));
+    refreshAll();
+  } catch (e) {
+    var st = document.getElementById('dbStatus');
+    st.textContent = '';
+    st.appendChild(el('div', {class:'pulse-dot', style:'background:#ef4444'}));
+    st.appendChild(el('span', null, 'エラー: ' + e.message));
+  }
+}
+
+function query(sql, params) {
+  var stmt = db.prepare(sql);
+  if (params) stmt.bind(params);
+  var rows = [];
+  while (stmt.step()) rows.push(stmt.getAsObject());
+  stmt.free();
+  return rows;
+}
+
+function refreshAll() {
+  renderKPI(); renderMeetings(); renderMinutes(); renderTasks(); renderJobLog();
+  document.getElementById('lastUpdated').textContent = '最終更新: ' + new Date().toLocaleTimeString('ja-JP');
+}
+
+function renderKPI() {
+  var meetings = query("SELECT count(*) as c FROM meetings")[0].c;
+  var completed = query("SELECT count(*) as c FROM meetings WHERE status='completed'")[0].c;
+  var tasks = query("SELECT count(*) as c FROM tasks_extracted")[0].c;
+  var pending = query("SELECT count(*) as c FROM tasks_extracted WHERE status='pending'")[0].c;
+  document.getElementById('kpiMeetings').textContent = meetings;
+  document.getElementById('kpiCompleted').textContent = completed;
+  document.getElementById('kpiTasks').textContent = tasks;
+  document.getElementById('kpiPending').textContent = pending;
+}
+
+function renderMeetings() {
+  var tf = document.getElementById('filterType').value;
+  var sql = "SELECT * FROM meetings WHERE 1=1";
+  var params = [];
+  if (tf) { sql += " AND type = ?"; params.push(tf); }
+  sql += " ORDER BY date DESC";
+  var rows = query(sql, params.length ? params : undefined);
+  var tbody = clearEl('meetingBody');
+
+  var typeLabels = {weekly:'週次',kickoff:'キックオフ',review:'レビュー',external:'社外',retrospective:'振り返り',adhoc:'臨時'};
+  var statusClass = {completed:'badge-completed',in_progress:'badge-progress'};
+  var statusLabel = {completed:'完了',in_progress:'作成中'};
+
+  rows.forEach(function(r) {
+    tbody.appendChild(el('tr', null, [
+      el('td', {style:'font-size:12px;color:rgba(44,44,44,0.5)'}, r.date),
+      el('td', {style:'font-weight:500;color:#2c2c2c'}, r.title),
+      el('td', {style:'font-size:12px;color:#a07d4e'}, typeLabels[r.type] || r.type),
+      el('td', {style:'font-size:12px;color:rgba(44,44,44,0.6)'}, r.attendees),
+      el('td', {style:'font-size:12px;color:rgba(44,44,44,0.5)'}, r.duration_min + '分'),
+      el('td', null, el('span', {class:'badge ' + (statusClass[r.status]||'badge-progress')}, statusLabel[r.status]||r.status)),
+    ]));
+  });
+}
+
+function renderMinutes() {
+  var meetings = query("SELECT * FROM meetings ORDER BY date DESC");
+  var container = clearEl('minutesContainer');
+
+  meetings.forEach(function(m) {
+    var sections = query("SELECT * FROM minutes WHERE meeting_id=? ORDER BY id", [m.id]);
+    if (!sections.length) return;
+
+    var sectionEls = sections.map(function(s) {
+      var items = [
+        el('div', {style:'margin-bottom:8px'}, [
+          el('span', {style:'font-size:13px;font-weight:600;color:#a07d4e'}, s.section),
+        ]),
+        el('p', {style:'font-size:13px;color:rgba(44,44,44,0.7);line-height:1.6;margin-bottom:4px'}, s.content),
+      ];
+      if (s.action_items) {
+        items.push(el('p', {style:'font-size:12px;color:#c49a6c;margin-top:4px'}, 'Action: ' + s.action_items));
+      }
+      return el('div', {style:'padding:10px 0;border-bottom:1px solid rgba(196,154,108,0.08)'}, items);
+    });
+
+    var card = el('div', {class:'zen-card p-6'}, [
+      el('div', {style:'display:flex;align-items:center;justify-content:space-between;margin-bottom:12px'}, [
+        el('h3', {class:'font-display', style:'font-size:16px;font-weight:600;color:#2c2c2c'}, m.title),
+        el('span', {style:'font-size:12px;color:rgba(44,44,44,0.4)'}, m.date),
+      ]),
+      el('div', {style:'margin-bottom:8px;font-size:12px;color:rgba(44,44,44,0.4)'}, '参加者: ' + m.attendees + ' / ' + m.duration_min + '分'),
+      el('div', {class:'divider-gold', style:'margin-bottom:12px'}),
+    ].concat(sectionEls));
+
+    container.appendChild(card);
+  });
+}
+
+function renderTasks() {
+  var sf = document.getElementById('filterTaskStatus').value;
+  var sql = "SELECT t.*, m.title as meeting_title FROM tasks_extracted t JOIN meetings m ON t.meeting_id=m.id WHERE 1=1";
+  var params = [];
+  if (sf) { sql += " AND t.status = ?"; params.push(sf); }
+  sql += " ORDER BY t.due_date ASC";
+  var rows = query(sql, params.length ? params : undefined);
+  var tbody = clearEl('taskBody');
+
+  var statusClass = {completed:'badge-completed',in_progress:'badge-progress',pending:'badge-pending'};
+  var statusLabel = {completed:'完了',in_progress:'進行中',pending:'未対応'};
+
+  rows.forEach(function(r) {
+    tbody.appendChild(el('tr', null, [
+      el('td', {style:'font-size:12px;color:rgba(44,44,44,0.5)'}, r.meeting_title),
+      el('td', {style:'color:#2c2c2c'}, r.task),
+      el('td', {style:'font-size:12px;font-weight:500;color:#a07d4e'}, r.assignee),
+      el('td', {style:'font-size:12px;color:rgba(44,44,44,0.5)'}, r.due_date || '\u2014'),
+      el('td', null, el('span', {class:'badge ' + (statusClass[r.status]||'badge-pending')}, statusLabel[r.status]||r.status)),
+    ]));
+  });
+}
+
+function renderJobLog() {
+  var rows = query("SELECT * FROM job_log ORDER BY id DESC LIMIT 20");
+  var types = {transcribe:'文字起こし',summarize:'要約',extract:'抽出'};
+  var colors = {completed:'#a07d4e',running:'#c49a6c',failed:'#ef4444'};
+  var tbody = clearEl('logBody');
+  rows.forEach(function(r) {
+    tbody.appendChild(el('tr', null, [
+      el('td', {style:'font-size:12px;color:rgba(44,44,44,0.3)'}, r.created_at || '\u2014'),
+      el('td', {style:'font-size:12px;color:rgba(196,154,108,0.7)'}, types[r.job_type] || r.job_type),
+      el('td', {style:'font-size:12px;font-weight:500;color:' + (colors[r.status] || '#2c2c2c')}, r.status),
+      el('td', {style:'font-size:12px;color:rgba(44,44,44,0.5)'}, r.detail || ''),
+    ]));
+  });
+}
+
+document.addEventListener('DOMContentLoaded', initDB);
+</script>
+
+</body>
+</html>
